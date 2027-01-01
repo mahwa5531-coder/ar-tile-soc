@@ -7,6 +7,7 @@ SIM           ?= icarus
 TOPLEVEL_LANG ?= verilog
 TEST          ?= crc32c
 ROOT          := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+SIM_BUILD     ?= sim_build/$(TEST)
 COCOTB_CFG    ?= $(if $(wildcard /opt/eda-venv/bin/cocotb-config),/opt/eda-venv/bin/cocotb-config,cocotb-config)
 
 ifeq ($(TEST),crc32c)
