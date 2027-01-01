@@ -73,7 +73,7 @@ int main(uint64_t hartid) {
         fail++;
     }
 
-    // 4. Signed div-by-zero & overflow per RISC-V spec (64-bit & 32-bit *W)
+    // 4. Signed & unsigned div/rem (normal + zero + overflow, 64-bit & 32-bit *W)
     int64_t a = -123, b = 0, q = 0, r = 0;
     __asm__ volatile ("div %0, %1, %2" : "=r"(q) : "r"(a), "r"(b));
     __asm__ volatile ("rem %0, %1, %2" : "=r"(r) : "r"(a), "r"(b));
@@ -83,10 +83,17 @@ int main(uint64_t hartid) {
     int32_t min32 = (int32_t)0x80000000U, neg1_32 = -1, qo32 = 0, ro32 = 0;
     __asm__ volatile ("divw %0, %1, %2" : "=r"(qo32) : "r"(min32), "r"(neg1_32));
     __asm__ volatile ("remw %0, %1, %2" : "=r"(ro32) : "r"(min32), "r"(neg1_32));
-    if (q == -1 && r == -123 && qo64 == min64 && ro64 == 0 && qo32 == min32 && ro32 == 0) {
-        puts_uart("TEST div/rem zero & overflow (64/32): PASS\n");
+    int64_t ns = -100, ds = 7, qs = 0, rs = 0;
+    __asm__ volatile ("div %0, %1, %2" : "=r"(qs) : "r"(ns), "r"(ds));
+    __asm__ volatile ("rem %0, %1, %2" : "=r"(rs) : "r"(ns), "r"(ds));
+    uint64_t nu = 1000000ULL, du = 97ULL, qu = 0, ru = 0;
+    __asm__ volatile ("divu %0, %1, %2" : "=r"(qu) : "r"(nu), "r"(du));
+    __asm__ volatile ("remu %0, %1, %2" : "=r"(ru) : "r"(nu), "r"(du));
+    if (q == -1 && r == -123 && qo64 == min64 && ro64 == 0 && qo32 == min32 && ro32 == 0 &&
+        qs == -14 && rs == -2 && qu == 10309ULL && ru == 27ULL) {
+        puts_uart("TEST iterative div/rem (64/32/zero/ovf): PASS\n");
     } else {
-        puts_uart("TEST div/rem zero & overflow (64/32): FAIL\n");
+        puts_uart("TEST iterative div/rem (64/32/zero/ovf): FAIL\n");
         fail++;
     }
 

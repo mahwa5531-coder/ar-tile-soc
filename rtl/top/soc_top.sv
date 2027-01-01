@@ -176,28 +176,44 @@ module soc_top
         end
     end
 
-    // SHA-256 Offload MMIO (0x2000_0100):
+    // SHA-256 Offload MMIO (0x2000_0100) with hardware per-hart ownership lock:
     //   +0x00..+0x38 (W): 8 x 64-bit block words (word 0 = MSBs [511:448])
-    //   +0x40        (W): bit0 = init IV, bit1 = start compress
-    //   +0x48        (R): status bit0 = busy, bit1 = done_latched
+    //   +0x40        (W): bit0 = init IV (acquires lock), bit1 = start compress, bit2 = release lock
+    //   +0x48        (R): status bit0 = busy, bit1 = done_latched, bit2 = locked_by_other
     //   +0x50..+0x68 (R): 4 x 64-bit digest words (big-endian)
-    logic [511:0] sha_block_q;
-    logic         sha_init, sha_start, sha_busy, sha_done, sha_done_q;
-    logic [255:0] sha_digest;
-    logic [63:0]  sha_rdata;
+    logic [511:0]         sha_block_q;
+    logic                 sha_init, sha_start, sha_release, sha_busy, sha_done, sha_done_q;
+    logic                 sha_locked_q, sha_can_write, sha_other_locked;
+    logic [HART_ID_W-1:0] sha_owner_q;
+    logic [255:0]         sha_digest;
+    logic [63:0]          sha_rdata;
 
-    assign sha_init  = bus_req && sel_sha && bus_we && (bus_addr[7:0] == 8'h40) && bus_wdata[0];
-    assign sha_start = bus_req && sel_sha && bus_we && (bus_addr[7:0] == 8'h40) && bus_wdata[1];
+    assign sha_other_locked = sha_locked_q && (gnt_hart != sha_owner_q);
+    assign sha_can_write    = bus_req && sel_sha && bus_we && !sha_other_locked;
+    assign sha_init         = sha_can_write && (bus_addr[7:0] == 8'h40) && bus_wdata[0];
+    assign sha_start        = sha_can_write && (bus_addr[7:0] == 8'h40) && bus_wdata[1];
+    assign sha_release      = sha_can_write && (bus_addr[7:0] == 8'h40) && bus_wdata[2];
 
     always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
-            sha_block_q <= '0;
-            sha_done_q  <= 1'b0;
+            sha_block_q  <= '0;
+            sha_done_q   <= 1'b0;
+            sha_locked_q <= 1'b0;
+            sha_owner_q  <= '0;
         end else begin
-            if (sha_init || sha_start) sha_done_q <= 1'b0;
-            else if (sha_done)         sha_done_q <= 1'b1;
+            if (sha_init) begin
+                sha_locked_q <= 1'b1;
+                sha_owner_q  <= gnt_hart;
+                sha_done_q   <= 1'b0;
+            end else if (sha_release) begin
+                sha_locked_q <= 1'b0;
+            end else if (sha_start) begin
+                sha_done_q <= 1'b0;
+            end else if (sha_done) begin
+                sha_done_q <= 1'b1;
+            end
 
-            if (bus_req && sel_sha && bus_we && (bus_addr[7:6] == 2'b00)) begin
+            if (sha_can_write && (bus_addr[7:6] == 2'b00)) begin
                 sha_block_q[511 - int'(bus_addr[5:3])*64 -: 64] <= bus_wdata;
             end
         end
@@ -216,7 +232,7 @@ module soc_top
 
     always_comb begin
         unique case (bus_addr[7:0])
-            8'h48:   sha_rdata = {62'b0, sha_done_q, sha_busy};
+            8'h48:   sha_rdata = {61'b0, sha_other_locked, sha_done_q, sha_busy};
             8'h50:   sha_rdata = sha_digest[255:192];
             8'h58:   sha_rdata = sha_digest[191:128];
             8'h60:   sha_rdata = sha_digest[127:64];

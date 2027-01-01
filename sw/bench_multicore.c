@@ -60,6 +60,7 @@ static void hw_sha256_abc(uint64_t out[4]) {
     SHA_CTRL[0] = 2ULL; // start compression
     while ((SHA_STAT[0] & 2ULL) == 0ULL) { }
     for (int i = 0; i < 4; i++) out[i] = SHA_DIG[i];
+    SHA_CTRL[0] = 4ULL; // release ownership lock
 }
 
 int main(uint64_t hartid) {
