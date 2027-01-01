@@ -16,7 +16,7 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends \
-            verilator yosys iverilog gcc-riscv64-unknown-elf g++ make python3-pip python3-venv
+            verilator yosys z3 iverilog gcc-riscv64-unknown-elf g++ make python3-pip python3-venv
           python3 -m venv /tmp/eda-venv
           /tmp/eda-venv/bin/pip install cocotb pytest
 
@@ -26,6 +26,9 @@ jobs:
       - name: Yosys CRC32C synthesis
         run: make synth
 
+      - name: Formal Z3 proofs
+        run: make formal
+
       - name: cocotb unit tests
         run: |
           export PATH="/tmp/eda-venv/bin:$PATH"
@@ -33,8 +36,9 @@ jobs:
           make -C tb/unit TEST=arb    COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
           make -C tb/unit TEST=sha256 COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
 
-      - name: 4-core SoC simulation (multicore + CRC + SHA-256 + ISA sanity)
+      - name: 4-core SoC simulations (multicore, CRC, ISA/PMP, bulk)
         run: |
           make sim
           make sim-crc
           make sim-isa
+          make sim-bulk

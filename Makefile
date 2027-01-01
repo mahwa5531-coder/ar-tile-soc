@@ -56,6 +56,7 @@ synth:
 formal:
 	$(YOSYS) -q -p "read_verilog -sv -formal rtl/uncore/ar_arb.sv tb/formal/ar_arb_formal.sv; prep -top ar_arb_formal; async2sync; dffunmap; write_smt2 -wires /tmp/ar_arb_formal.smt2"
 	yosys-smtbmc -s z3 -t 16 /tmp/ar_arb_formal.smt2
+	verilator --lint-only -Wall -sv -Wno-UNUSEDPARAM --top-module ar_pmp_formal rtl/pkg/ar_tile_pkg.sv rtl/core/ar_pmp.sv tb/formal/ar_pmp_formal.sv
 
 build-sim:
 	@mkdir -p $(BUILD_DIR)
