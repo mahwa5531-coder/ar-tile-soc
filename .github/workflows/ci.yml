@@ -35,6 +35,7 @@ jobs:
           make -C tb/unit TEST=crc32c COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
           make -C tb/unit TEST=arb    COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
           make -C tb/unit TEST=sha256 COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
+          make -C tb/unit TEST=icache COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
 
       - name: 4-core SoC simulations (multicore, CRC, ISA/PMP, bulk)
         run: |

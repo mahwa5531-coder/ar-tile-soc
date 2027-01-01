@@ -22,8 +22,12 @@ else ifeq ($(TEST),sha256)
   VERILOG_SOURCES = $(ROOT)/rtl/accel/ar_sha256.sv
   TOPLEVEL        = ar_sha256
   COCOTB_TEST_MODULES = test_sha256
+else ifeq ($(TEST),icache)
+  VERILOG_SOURCES = $(ROOT)/rtl/mem/ar_icache.sv
+  TOPLEVEL        = ar_icache
+  COCOTB_TEST_MODULES = test_icache
 else
-  $(error Unknown TEST=$(TEST). Use crc32c, arb, or sha256.)
+  $(error Unknown TEST=$(TEST). Use crc32c, arb, sha256, or icache.)
 endif
 
 export PYTHONPATH := $(ROOT)/tb/unit:$(PYTHONPATH)
