@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Machine CSR File, Trap Handler & Hardware Perf Counters
 
@@ -29,9 +30,9 @@ module ar_csr
     logic [XLEN-1:0] mcycle_q, minstret_q;
     priv_mode_e      priv_q;
 
-    // RV64IMAC misa encoding
+    // Advertise ONLY implemented extensions: RV64IM (I=bit 8, M=bit 12, MXL=2 at [63:62])
     localparam logic [XLEN-1:0] MISA_VAL =
-        (64'd2 << 62) | (1 << 0) | (1 << 2) | (1 << 8) | (1 << 12) | (1 << 18) | (1 << 20);
+        (64'd2 << 62) | (64'd1 << 8) | (64'd1 << 12);
 
     assign mtvec_o = mtvec_q;
     assign mepc_o  = mepc_q;

@@ -7,7 +7,7 @@ SIM           ?= icarus
 TOPLEVEL_LANG ?= verilog
 TEST          ?= crc32c
 ROOT          := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
-COCOTB_PY     := /opt/eda-venv/bin
+COCOTB_CFG    ?= $(if $(wildcard /opt/eda-venv/bin/cocotb-config),/opt/eda-venv/bin/cocotb-config,cocotb-config)
 
 ifeq ($(TEST),crc32c)
   VERILOG_SOURCES = $(ROOT)/rtl/accel/ar_crc32c.sv
@@ -26,4 +26,4 @@ else
 endif
 
 export PYTHONPATH := $(ROOT)/tb/unit:$(PYTHONPATH)
-include $(shell $(COCOTB_PY)/cocotb-config --makefiles)/Makefile.sim
+include $(shell $(COCOTB_CFG) --makefiles)/Makefile.sim

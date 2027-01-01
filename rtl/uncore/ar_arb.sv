@@ -2,6 +2,7 @@
 // AR-Tile v1.0 — Fair Round-Robin Arbiter
 // One-hot grant, starvation-free across N requestors, formal-ready.
 
+`timescale 1ns/1ps
 module ar_arb #(
     parameter int unsigned N = 4
 ) (

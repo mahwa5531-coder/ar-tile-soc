@@ -2,6 +2,7 @@
 // AR-Tile v1.0 — Iterative FIPS 180-4 SHA-256 Compression Engine
 // Processes one 512-bit message block in 64 cycles (1 round/cycle, compact area).
 
+`timescale 1ns/1ps
 module ar_sha256 (
     input  logic         clk_i,
     input  logic         rst_ni,

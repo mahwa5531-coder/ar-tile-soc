@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Parameterized 64-bit / 32-bit (*W) Integer ALU
 // Single-cycle combinational datapath; MulDiv lives in ar_muldiv.sv.

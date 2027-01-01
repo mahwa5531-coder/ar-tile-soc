@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — 32 x XLEN Register File (2 async read, 1 sync write)
 // x0 is hardwired to 0. Includes internal bypass when enabled externally by hazard unit.

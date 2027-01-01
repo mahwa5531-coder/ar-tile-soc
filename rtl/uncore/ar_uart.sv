@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Lightweight Headless UART Console Peripheral
 // Memory-mapped TX register at offset 0x00; LSR ready flag at offset 0x05.

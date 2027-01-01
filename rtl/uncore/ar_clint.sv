@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — CLINT (mtime, mtimecmp, per-hart software interrupts msip)
 

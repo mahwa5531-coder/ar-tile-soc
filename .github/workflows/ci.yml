@@ -1,0 +1,40 @@
+name: AR-Tile CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install EDA toolchain
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            verilator yosys iverilog gcc-riscv64-unknown-elf g++ make python3-pip python3-venv
+          python3 -m venv /tmp/eda-venv
+          /tmp/eda-venv/bin/pip install cocotb pytest
+
+      - name: Verilator lint
+        run: make lint
+
+      - name: Yosys CRC32C synthesis
+        run: make synth
+
+      - name: cocotb unit tests
+        run: |
+          export PATH="/tmp/eda-venv/bin:$PATH"
+          make -C tb/unit TEST=crc32c COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
+          make -C tb/unit TEST=arb    COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
+          make -C tb/unit TEST=sha256 COCOTB_CFG=/tmp/eda-venv/bin/cocotb-config
+
+      - name: 4-core SoC simulation (multicore + CRC + SHA-256 + ISA sanity)
+        run: |
+          make sim
+          make sim-crc
+          make sim-isa

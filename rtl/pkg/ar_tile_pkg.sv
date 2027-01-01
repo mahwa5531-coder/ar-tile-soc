@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Frozen Architectural Types, ISA Constants & Bus Contracts
 // Gate 1 Contract: Do NOT break port/struct compatibility without bumping spec.

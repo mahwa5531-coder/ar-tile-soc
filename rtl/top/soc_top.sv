@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Parameterized N-Core SoC Top Level (Gate 4)
 // Connects N x ar_core_tile via ar_arb (fair round-robin) to CLINT, UART,
@@ -38,12 +39,13 @@ module soc_top
     logic [N_CORES-1:0][7:0]         c_wstrb;
 
     // Arbitrated shared data bus
-    logic [N_CORES-1:0] gnt;
-    logic               gnt_valid;
-    logic               bus_req, bus_we, bus_valid;
-    logic [PADDR_W-1:0] bus_addr;
-    logic [XLEN-1:0]    bus_wdata, bus_rdata;
-    logic [7:0]         bus_wstrb;
+    logic [N_CORES-1:0]  gnt;
+    logic                gnt_valid;
+    logic [HART_ID_W-1:0] gnt_hart;
+    logic                bus_req, bus_we, bus_valid;
+    logic [PADDR_W-1:0]  bus_addr;
+    logic [XLEN-1:0]     bus_wdata, bus_rdata;
+    logic [7:0]          bus_wstrb;
 
     // Instantiate N identical RV64IM core tiles
     genvar h;
@@ -89,12 +91,14 @@ module soc_top
         bus_addr  = '0;
         bus_wdata = '0;
         bus_wstrb = '0;
+        gnt_hart  = '0;
         for (int unsigned i = 0; i < N_CORES; i++) begin
             if (gnt[i]) begin
                 bus_we    = c_we[i];
                 bus_addr  = c_addr[i];
                 bus_wdata = c_wdata[i];
                 bus_wstrb = c_wstrb[i];
+                gnt_hart  = HART_ID_W'(i);
             end
             c_valid[i] = gnt[i] && bus_valid;
         end
@@ -138,20 +142,39 @@ module soc_top
         .tx_byte_o  (uart_tx_byte_o)
     );
 
-    // CRC32C Offload MMIO (0x2000_0000): +0x00 init, +0x08 push byte, +0x10 result
-    logic        crc_ready;
-    logic [31:0] crc_raw, crc_final;
-    ar_crc32c u_crc32c (
-        .clk_i       (clk_i),
-        .rst_ni      (rst_ni),
-        .init_i      (bus_req && sel_crc && bus_we && (bus_addr[7:0] == 8'h00)),
-        .seed_i      (bus_wdata[31:0]),
-        .valid_i     (bus_req && sel_crc && bus_we && (bus_addr[7:0] == 8'h08)),
-        .data_i      (bus_wdata[7:0]),
-        .ready_o     (crc_ready),
-        .crc_raw_o   (crc_raw),
-        .crc_final_o (crc_final)
-    );
+    // Private per-hart CRC32C Offload MMIO (0x2000_0000):
+    // Zero cross-tenant corruption: each hart gets its own isolated 271-cell engine.
+    //   +0x00 (W): init with seed (e.g. 0xFFFF_FFFF)
+    //   +0x08 (W): push 1 byte (data_i = wdata[7:0])
+    //   +0x10 (R): read final inverted CRC32C digest
+    logic [N_CORES-1:0]       crc_ready;
+    logic [31:0]              crc_raw   [N_CORES];
+    logic [31:0]              crc_final [N_CORES];
+    logic [31:0]              crc_rdata;
+
+    genvar ch;
+    generate
+        for (ch = 0; ch < N_CORES; ch++) begin : g_crc
+            ar_crc32c u_crc32c (
+                .clk_i       (clk_i),
+                .rst_ni      (rst_ni),
+                .init_i      (bus_req && sel_crc && bus_we && gnt[ch] && (bus_addr[7:0] == 8'h00)),
+                .seed_i      (bus_wdata[31:0]),
+                .valid_i     (bus_req && sel_crc && bus_we && gnt[ch] && (bus_addr[7:0] == 8'h08)),
+                .data_i      (bus_wdata[7:0]),
+                .ready_o     (crc_ready[ch]),
+                .crc_raw_o   (crc_raw[ch]),
+                .crc_final_o (crc_final[ch])
+            );
+        end
+    endgenerate
+
+    always_comb begin
+        crc_rdata = 32'd0;
+        for (int unsigned i = 0; i < N_CORES; i++) begin
+            if (gnt[i]) crc_rdata = crc_final[i];
+        end
+    end
 
     // SHA-256 Offload MMIO (0x2000_0100):
     //   +0x00..+0x38 (W): 8 x 64-bit block words (word 0 = MSBs [511:448])
@@ -218,7 +241,7 @@ module soc_top
             bus_rdata = {56'b0, uart_rdata};
             bus_valid = bus_req;
         end else if (sel_crc) begin
-            bus_rdata = {32'b0, crc_final};
+            bus_rdata = {32'b0, crc_rdata};
             bus_valid = bus_req;
         end else if (sel_sha) begin
             bus_rdata = sha_rdata;
@@ -230,6 +253,6 @@ module soc_top
     end
 
     logic _unused_ok;
-    assign _unused_ok = &{1'b0, clint_mtip, clint_msip, crc_ready, crc_raw};
+    assign _unused_ok = &{1'b0, clint_mtip, clint_msip, crc_ready, gnt_hart};
 
 endmodule : soc_top

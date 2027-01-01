@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Assembled RV64IM Core Tile (reuses all Wave 1/2 leaf modules)
 // Clean multi-state FSM (FETCH -> EXEC -> MEM -> WB) with hardware PMP & CSRs.
@@ -145,6 +146,36 @@ module ar_core_tile
 
     assign eff_addr = rs1_val + imm;
 
+    // Detect misaligned load/store accesses per RISC-V spec
+    logic mem_misaligned;
+    always_comb begin
+        unique case (mem_size)
+            MEM_HALF:  mem_misaligned = eff_addr[0];
+            MEM_WORD:  mem_misaligned = |eff_addr[1:0];
+            MEM_DWORD: mem_misaligned = |eff_addr[2:0];
+            default:   mem_misaligned = 1'b0;
+        endcase
+    end
+
+    logic take_trap;
+    logic [XLEN-1:0] trap_cause, trap_val;
+    always_comb begin
+        take_trap  = 1'b0;
+        trap_cause = 64'd0;
+        trap_val   = 64'd0;
+        if (state_q == ST_EXEC) begin
+            if (illegal && !is_ecall && !is_ebreak) begin
+                take_trap  = 1'b1;
+                trap_cause = 64'd2; // Illegal instruction
+                trap_val   = {32'b0, instr_q};
+            end else if ((mem_re || mem_we) && mem_misaligned) begin
+                take_trap  = 1'b1;
+                trap_cause = mem_we ? 64'd6 : 64'd4; // Store/Load address misaligned
+                trap_val   = eff_addr;
+            end
+        end
+    end
+
     ar_lsu u_lsu (
         .offset_i     (eff_addr[2:0]),
         .size_i       (mem_size),
@@ -168,10 +199,10 @@ module ar_core_tile
         .csr_wdata_i  (csr_wdata),
         .csr_rdata_o  (csr_rdata),
         .instr_ret_i  (instr_ret),
-        .trap_en_i    ((state_q == ST_EXEC) && illegal && !is_ecall && !is_ebreak),
+        .trap_en_i    (take_trap),
         .trap_pc_i    (pc_q),
-        .trap_cause_i (64'd2),
-        .trap_val_i   ({32'b0, instr_q}),
+        .trap_cause_i (trap_cause),
+        .trap_val_i   (trap_val),
         .mret_i       ((state_q == ST_EXEC) && is_mret),
         .mtvec_o      (mtvec),
         .mepc_o       (mepc),
@@ -230,7 +261,7 @@ module ar_core_tile
         else if (is_jalr)                  next_pc = (rs1_val + imm) & ~64'd1;
         else if (is_branch && br_taken)    next_pc = pc_q + imm;
         else if (is_mret)                  next_pc = mepc;
-        else if (illegal)                  next_pc = mtvec;
+        else if (take_trap)                next_pc = mtvec;
     end
 
     always_ff @(posedge clk_i or negedge rst_ni) begin
@@ -247,6 +278,9 @@ module ar_core_tile
                 ST_EXEC: begin
                     if (is_ecall || is_ebreak) begin
                         state_q <= ST_HALT;
+                    end else if (take_trap) begin
+                        pc_q    <= mtvec;
+                        state_q <= ST_FETCH;
                     end else if (is_muldiv && md_req_ready) begin
                         state_q <= ST_MULDIV;
                     end else if (mem_re || mem_we) begin

@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Agent Offload DMA Engine (DMA_COPY & secure DMA_ZERO)
 // Beat width: 64 bits (8 bytes/beat). Clean valid/ready master port.

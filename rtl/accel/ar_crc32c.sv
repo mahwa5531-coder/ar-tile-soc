@@ -3,6 +3,7 @@
 // Reflected polynomial 0x82F63B78. Standard init=0xFFFFFFFF, final XOR=0xFFFFFFFF.
 // Zero pipeline stalls; beats scalar software CRC32C cleanly.
 
+`timescale 1ns/1ps
 module ar_crc32c (
     input  logic        clk_i,
     input  logic        rst_ni,

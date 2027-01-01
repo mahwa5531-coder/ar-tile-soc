@@ -36,7 +36,7 @@ async def run_crc(dut, payload: bytes) -> int:
 
 @cocotb.test()
 async def test_crc32c_standard_and_random(dut):
-    cocotb.start_soon(Clock(dut.clk_i, 10, units="ns").start())
+    cocotb.start_soon(Clock(dut.clk_i, 10, unit="ns").start())
     dut.rst_ni.value = 0
     dut.init_i.value = 0
     dut.valid_i.value = 0

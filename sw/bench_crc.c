@@ -61,7 +61,9 @@ static uint32_t hw_crc32c(const uint8_t *data, uint32_t len) {
     return (uint32_t)(*CRC_RESULT);
 }
 
-int main(void) {
+int main(uint64_t hartid) {
+    if (hartid != 0) return 0;
+
     const uint8_t vec[] = "123456789";
     uint64_t t0, t1, sw_cyc, hw_cyc;
 

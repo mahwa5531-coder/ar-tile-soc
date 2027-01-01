@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Parameterized Synchronous SRAM Macro Wrapper
 // Byte-enable writes, 1-cycle registered read output (synthesis-clean).

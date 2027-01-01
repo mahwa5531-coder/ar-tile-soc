@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Hardware Physical Memory Protection (PMP) Checker
 // Enforces per-agent memory isolation across M/S/U modes (OFF / TOR / NA4 / NAPOT).

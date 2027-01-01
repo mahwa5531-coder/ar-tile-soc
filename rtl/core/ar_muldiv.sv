@@ -1,3 +1,4 @@
+`timescale 1ns/1ps
 // SPDX-License-Identifier: Apache-2.0
 // AR-Tile v1.0 — Multi-Cycle RV64M Multiply / Divide Unit
 // Clean valid/ready interface; handles RISC-V div-by-zero & signed overflow specs.
