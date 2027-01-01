@@ -220,9 +220,13 @@ module ar_core_tile
         .allow_o    (pmp_allow)
     );
 
-    // Bus outputs
-    assign if_req_o     = (state_q == ST_FETCH);
-    assign if_addr_o    = pc_q[PADDR_W-1:0];
+    // Bus outputs — overlap IF of PC+4 during non-redirecting ST_EXEC (2-stage pipeline)
+    logic seq_exec_ok;
+    assign seq_exec_ok  = (state_q == ST_EXEC) && !is_muldiv && !mem_re && !mem_we &&
+                          !is_ecall && !is_ebreak && !take_trap && !is_mret &&
+                          !is_jal && !is_jalr && !(is_branch && br_taken);
+    assign if_req_o     = (state_q == ST_FETCH) || seq_exec_ok;
+    assign if_addr_o    = seq_exec_ok ? (pc_q[PADDR_W-1:0] + PADDR_W'(4)) : pc_q[PADDR_W-1:0];
     assign dmem_req_o   = (state_q == ST_MEM) && pmp_allow;
     assign dmem_we_o    = mem_we;
     assign dmem_addr_o  = {eff_addr[PADDR_W-1:3], 3'b000};
@@ -285,6 +289,10 @@ module ar_core_tile
                         state_q <= ST_MULDIV;
                     end else if (mem_re || mem_we) begin
                         state_q <= ST_MEM;
+                    end else if (seq_exec_ok && if_valid_i) begin
+                        pc_q    <= pc_q + 64'd4;
+                        instr_q <= if_rdata_i;
+                        state_q <= ST_EXEC;
                     end else begin
                         pc_q    <= next_pc;
                         state_q <= ST_FETCH;
