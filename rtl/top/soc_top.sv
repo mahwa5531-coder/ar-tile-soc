@@ -32,6 +32,13 @@ module soc_top
     output logic [XLEN-1:0]                   pc_o       [N_CORES]
 );
 
+    // Per-core instruction fetch wires (core <-> private ar_icache <-> external DRAM)
+    logic [N_CORES-1:0]              c_if_req, c_if_valid;
+    logic [PADDR_W-1:0]              c_if_addr  [N_CORES];
+    logic [ILEN-1:0]                 c_if_rdata [N_CORES];
+    logic [31:0]                     ic_hits    [N_CORES];
+    logic [31:0]                     ic_misses  [N_CORES];
+
     // Per-core data ports
     logic [N_CORES-1:0]              c_req, c_we, c_valid;
     logic [N_CORES-1:0][PADDR_W-1:0] c_addr;
@@ -59,7 +66,7 @@ module soc_top
     logic [PADDR_W-1:0]                dma_mem_addr;
     logic [XLEN-1:0]                   dma_mem_wdata;
 
-    // Instantiate N identical RV64IM core tiles
+    // Instantiate N identical RV64IM core tiles + private L1 I-Caches
     genvar h;
     generate
         for (h = 0; h < N_CORES; h++) begin : g_cores
@@ -69,10 +76,10 @@ module soc_top
             ) u_core (
                 .clk_i        (clk_i),
                 .rst_ni       (rst_ni),
-                .if_req_o     (if_req_o[h]),
-                .if_addr_o    (if_addr_o[h]),
-                .if_rdata_i   (if_rdata_i[h]),
-                .if_valid_i   (if_valid_i[h]),
+                .if_req_o     (c_if_req[h]),
+                .if_addr_o    (c_if_addr[h]),
+                .if_rdata_i   (c_if_rdata[h]),
+                .if_valid_i   (c_if_valid[h]),
                 .dmem_req_o   (c_req[h]),
                 .dmem_we_o    (c_we[h]),
                 .dmem_addr_o  (c_addr[h]),
@@ -82,6 +89,26 @@ module soc_top
                 .dmem_valid_i (c_valid[h]),
                 .halted_o     (halted_o[h]),
                 .pc_o         (pc_o[h])
+            );
+
+            ar_icache #(
+                .ADDR_W  (PADDR_W),
+                .DATA_W  (ILEN),
+                .N_LINES (64)
+            ) u_icache (
+                .clk_i       (clk_i),
+                .rst_ni      (rst_ni),
+                .flush_i     (1'b0),
+                .cpu_req_i   (c_if_req[h]),
+                .cpu_addr_i  (c_if_addr[h]),
+                .cpu_rdata_o (c_if_rdata[h]),
+                .cpu_valid_o (c_if_valid[h]),
+                .mem_req_o   (if_req_o[h]),
+                .mem_addr_o  (if_addr_o[h]),
+                .mem_rdata_i (if_rdata_i[h]),
+                .mem_valid_i (if_valid_i[h]),
+                .hit_cnt_o   (ic_hits[h]),
+                .miss_cnt_o  (ic_misses[h])
             );
         end
     endgenerate
@@ -136,7 +163,7 @@ module soc_top
     end
 
     // Address decode
-    logic sel_clint, sel_uart, sel_crc, sel_sha, sel_dma, sel_dram;
+    logic sel_clint, sel_uart, sel_crc, sel_sha, sel_dma, sel_perf, sel_dram;
     assign sel_clint = (bus_addr >= ADDR_CLINT_BASE) && (bus_addr < ADDR_CLINT_BASE + 40'h1_0000);
     assign sel_uart  = (bus_addr >= ADDR_UART_BASE)  && (bus_addr < ADDR_UART_BASE  + 40'h1000);
     assign sel_crc   = (bus_addr >= ADDR_ACCEL_BASE) && (bus_addr < ADDR_ACCEL_BASE + 40'h0100);
@@ -144,7 +171,9 @@ module soc_top
                        (bus_addr <  (ADDR_ACCEL_BASE + 40'h0200));
     assign sel_dma   = (bus_addr >= (ADDR_ACCEL_BASE + 40'h0200)) &&
                        (bus_addr <  (ADDR_ACCEL_BASE + 40'h0300));
-    assign sel_dram  = !(sel_clint || sel_uart || sel_crc || sel_sha || sel_dma);
+    assign sel_perf  = (bus_addr >= (ADDR_ACCEL_BASE + 40'h0300)) &&
+                       (bus_addr <  (ADDR_ACCEL_BASE + 40'h0400));
+    assign sel_dram  = !(sel_clint || sel_uart || sel_crc || sel_sha || sel_dma || sel_perf);
 
     // CLINT (all N cores)
     logic [63:0]        clint_rdata;
@@ -339,6 +368,17 @@ module soc_top
     assign dram_wdata_o = bus_wdata;
     assign dram_wstrb_o = bus_wstrb;
 
+    // Per-hart I-Cache Perf Counter MMIO (0x2000_0300): +0x00 hits, +0x08 misses
+    logic [63:0] perf_rdata;
+    always_comb begin
+        perf_rdata = '0;
+        for (int unsigned i = 0; i < N_CORES; i++) begin
+            if (gnt[i]) begin
+                perf_rdata = (bus_addr[3] == 1'b0) ? {32'b0, ic_hits[i]} : {32'b0, ic_misses[i]};
+            end
+        end
+    end
+
     // Response mux
     always_comb begin
         if (sel_clint) begin
@@ -355,6 +395,9 @@ module soc_top
             bus_valid = bus_req;
         end else if (sel_dma) begin
             bus_rdata = dma_rdata;
+            bus_valid = bus_req;
+        end else if (sel_perf) begin
+            bus_rdata = perf_rdata;
             bus_valid = bus_req;
         end else begin
             bus_rdata = dram_rdata_i;

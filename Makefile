@@ -21,6 +21,7 @@ SIM_SRCS  := $(PKG_SRCS) \
              rtl/core/ar_alu.sv rtl/core/ar_bru.sv rtl/core/ar_csr.sv rtl/core/ar_id_stage.sv \
              rtl/core/ar_lsu.sv rtl/core/ar_muldiv.sv rtl/core/ar_pmp.sv rtl/core/ar_regfile.sv \
              rtl/core/ar_core_tile.sv \
+             rtl/mem/ar_icache.sv \
              rtl/uncore/ar_arb.sv rtl/uncore/ar_clint.sv rtl/uncore/ar_uart.sv \
              rtl/accel/ar_crc32c.sv rtl/accel/ar_dma.sv rtl/accel/ar_sha256.sv \
              rtl/top/soc_top.sv
