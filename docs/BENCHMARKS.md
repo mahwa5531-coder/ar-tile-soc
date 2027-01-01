@@ -46,6 +46,16 @@ All numbers below were measured directly on WSL Ubuntu using:
 
 *(Total `bench_bulk.c` simulation dropped from **`798,030` → `486,385` cycles** (`1.64×` overall speedup) from an 11-line IF/EX fetch-execute overlap in `ar_core_tile.sv`.)*
 
+### Official Upstream EEMBC CoreMark (`sw/coremark_port/`, unmodified `eembc/coremark`)
+| Metric | Value |
+| :--- | :--- |
+| **Compiler / Flags** | `riscv64-unknown-elf-gcc 14.2.0` (`-march=rv64im_zicsr -mabi=lp64 -mcmodel=medany -O2`) |
+| **Total ticks (`mcycle`, 1 iter)** | **`554,175`** |
+| **Official `CoreMark/MHz`** | **`1.80 CoreMark/MHz`** (`1,000,000 / 554,175`) |
+| **Golden CRCs** | `seedcrc=0xe9f5`, `crclist=0xe714`, `crcmatrix=0x1fd7`, `crcstate=0x8e3a`, `crcfinal=0xe714` (**5/5 EXACT MATCH**) |
+
+*Public reference comparison:* `PicoRV32 (RV32I)` `~0.96` · **`AR-Tile v1.0 (RV64IM)` `1.80`** · `PicoRV32 (RV32IM)` `~2.28` · `Ibex (small)` `~2.47` · `Ibex (maxperf)` `~3.13` · `CVA6 (single-issue)` `3.09–4.13` CoreMark/MHz.
+
 ### Core Efficiency Proof (`make sim-cpu` — `sw/bench_cpu.c`, 2,000 iters)
 | Metric | Measured Value |
 | :--- | :--- |
