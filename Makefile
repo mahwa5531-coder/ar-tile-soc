@@ -22,12 +22,12 @@ SIM_SRCS  := $(PKG_SRCS) \
              rtl/core/ar_lsu.sv rtl/core/ar_muldiv.sv rtl/core/ar_pmp.sv rtl/core/ar_regfile.sv \
              rtl/core/ar_core_tile.sv \
              rtl/uncore/ar_arb.sv rtl/uncore/ar_clint.sv rtl/uncore/ar_uart.sv \
-             rtl/accel/ar_crc32c.sv rtl/accel/ar_sha256.sv \
+             rtl/accel/ar_crc32c.sv rtl/accel/ar_dma.sv rtl/accel/ar_sha256.sv \
              rtl/top/soc_top.sv
 
 SIM_BIN   := $(BUILD_DIR)/obj_dir/Vsoc_top
 
-.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk clean
+.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk sim-dma clean
 
 help:
 	@echo "AR-Tile v1.0 targets:"
@@ -39,6 +39,7 @@ help:
 	@echo "  make sim-crc  - Build & run gated hart-0 bench_crc.c (HW vs SW CRC32C)"
 	@echo "  make sim-isa  - Build & run test_isa_sanity.c (misa + misaligned traps)"
 	@echo "  make sim-bulk - Build & run bench_bulk.c (64B/1KB/4KB CRC32C + SHA-256)"
+	@echo "  make sim-dma  - Build & run bench_dma.c (HW DMA copy/zero 1KB)"
 	@echo "  make clean    - Remove build artifacts"
 
 tools:
@@ -84,6 +85,11 @@ sim-bulk: build-sim
 	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/bench_bulk.c -o $(BUILD_DIR)/bench_bulk.elf
 	$(OBJCOPY) -O binary $(BUILD_DIR)/bench_bulk.elf $(BUILD_DIR)/bench_bulk.bin
 	$(SIM_BIN) $(BUILD_DIR)/bench_bulk.bin
+
+sim-dma: build-sim
+	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/bench_dma.c -o $(BUILD_DIR)/bench_dma.elf
+	$(OBJCOPY) -O binary $(BUILD_DIR)/bench_dma.elf $(BUILD_DIR)/bench_dma.bin
+	$(SIM_BIN) $(BUILD_DIR)/bench_dma.bin
 
 clean:
 	rm -rf obj_dir build synth/work $(BUILD_DIR) *.vcd *.fst

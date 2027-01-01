@@ -38,14 +38,26 @@ module soc_top
     logic [N_CORES-1:0][XLEN-1:0]    c_wdata;
     logic [N_CORES-1:0][7:0]         c_wstrb;
 
-    // Arbitrated shared data bus
-    logic [N_CORES-1:0]  gnt;
-    logic                gnt_valid;
-    logic [HART_ID_W-1:0] gnt_hart;
-    logic                bus_req, bus_we, bus_valid;
-    logic [PADDR_W-1:0]  bus_addr;
-    logic [XLEN-1:0]     bus_wdata, bus_rdata;
-    logic [7:0]          bus_wstrb;
+    // Arbitrated shared data bus (N_CORES harts + 1 DMA master = N_MASTERS)
+    localparam int unsigned N_MASTERS = N_CORES + 1;
+    localparam int unsigned DMA_IDX   = N_CORES;
+
+    logic [N_MASTERS-1:0]              m_req, m_we;
+    logic [PADDR_W-1:0]                m_addr  [N_MASTERS];
+    logic [XLEN-1:0]                   m_wdata [N_MASTERS];
+    logic [7:0]                        m_wstrb [N_MASTERS];
+    logic [N_MASTERS-1:0]              gnt;
+    logic                              gnt_valid;
+    logic [HART_ID_W-1:0]              gnt_hart;
+    logic                              bus_req, bus_we, bus_valid;
+    logic [PADDR_W-1:0]                bus_addr;
+    logic [XLEN-1:0]                   bus_wdata, bus_rdata;
+    logic [7:0]                        bus_wstrb;
+
+    // DMA master signals
+    logic                              dma_mem_valid, dma_mem_we, dma_mem_ready;
+    logic [PADDR_W-1:0]                dma_mem_addr;
+    logic [XLEN-1:0]                   dma_mem_wdata;
 
     // Instantiate N identical RV64IM core tiles
     genvar h;
@@ -74,17 +86,33 @@ module soc_top
         end
     endgenerate
 
-    // Fair round-robin arbiter across all N cores' data memory ports
-    ar_arb #(.N(N_CORES)) u_dmem_arb (
+    // Map core ports + DMA master into unified arbiter array
+    always_comb begin
+        for (int unsigned i = 0; i < N_CORES; i++) begin
+            m_req[i]   = c_req[i];
+            m_we[i]    = c_we[i];
+            m_addr[i]  = c_addr[i];
+            m_wdata[i] = c_wdata[i];
+            m_wstrb[i] = c_wstrb[i];
+        end
+        m_req[DMA_IDX]   = dma_mem_valid;
+        m_we[DMA_IDX]    = dma_mem_we;
+        m_addr[DMA_IDX]  = dma_mem_addr;
+        m_wdata[DMA_IDX] = dma_mem_wdata;
+        m_wstrb[DMA_IDX] = dma_mem_we ? 8'hFF : 8'h00;
+    end
+
+    // Fair round-robin arbiter across all N cores + DMA master
+    ar_arb #(.N(N_MASTERS)) u_dmem_arb (
         .clk_i       (clk_i),
         .rst_ni      (rst_ni),
-        .req_i       (c_req),
+        .req_i       (m_req),
         .advance_i   (bus_valid),
         .gnt_o       (gnt),
         .gnt_valid_o (gnt_valid)
     );
 
-    // Mux winning core onto shared bus
+    // Mux winning master onto shared bus
     always_comb begin
         bus_req   = gnt_valid;
         bus_we    = 1'b0;
@@ -92,26 +120,31 @@ module soc_top
         bus_wdata = '0;
         bus_wstrb = '0;
         gnt_hart  = '0;
-        for (int unsigned i = 0; i < N_CORES; i++) begin
+        for (int unsigned i = 0; i < N_MASTERS; i++) begin
             if (gnt[i]) begin
-                bus_we    = c_we[i];
-                bus_addr  = c_addr[i];
-                bus_wdata = c_wdata[i];
-                bus_wstrb = c_wstrb[i];
+                bus_we    = m_we[i];
+                bus_addr  = m_addr[i];
+                bus_wdata = m_wdata[i];
+                bus_wstrb = m_wstrb[i];
                 gnt_hart  = HART_ID_W'(i);
             end
+        end
+        for (int unsigned i = 0; i < N_CORES; i++) begin
             c_valid[i] = gnt[i] && bus_valid;
         end
+        dma_mem_ready = gnt[DMA_IDX] && bus_valid;
     end
 
     // Address decode
-    logic sel_clint, sel_uart, sel_crc, sel_sha, sel_dram;
+    logic sel_clint, sel_uart, sel_crc, sel_sha, sel_dma, sel_dram;
     assign sel_clint = (bus_addr >= ADDR_CLINT_BASE) && (bus_addr < ADDR_CLINT_BASE + 40'h1_0000);
     assign sel_uart  = (bus_addr >= ADDR_UART_BASE)  && (bus_addr < ADDR_UART_BASE  + 40'h1000);
     assign sel_crc   = (bus_addr >= ADDR_ACCEL_BASE) && (bus_addr < ADDR_ACCEL_BASE + 40'h0100);
     assign sel_sha   = (bus_addr >= (ADDR_ACCEL_BASE + 40'h0100)) &&
                        (bus_addr <  (ADDR_ACCEL_BASE + 40'h0200));
-    assign sel_dram  = !(sel_clint || sel_uart || sel_crc || sel_sha);
+    assign sel_dma   = (bus_addr >= (ADDR_ACCEL_BASE + 40'h0200)) &&
+                       (bus_addr <  (ADDR_ACCEL_BASE + 40'h0300));
+    assign sel_dram  = !(sel_clint || sel_uart || sel_crc || sel_sha || sel_dma);
 
     // CLINT (all N cores)
     logic [63:0]        clint_rdata;
@@ -244,6 +277,61 @@ module soc_top
         endcase
     end
 
+    // DMA Copy / Zero Offload MMIO (0x2000_0200):
+    //   +0x00 (W): src_addr
+    //   +0x08 (W): dst_addr
+    //   +0x10 (W): len_bytes
+    //   +0x18 (W): cmd (bit0 = start, bit1 = zero_fill)
+    //   +0x20 (R): status (bit0 = busy, bit1 = done_latched)
+    logic [PADDR_W-1:0] dma_src_q, dma_dst_q;
+    logic [31:0]        dma_len_q;
+    logic               dma_cmd_valid, dma_cmd_ready, dma_zero_q, dma_done, dma_done_q;
+    logic [63:0]        dma_rdata;
+
+    assign dma_cmd_valid = bus_req && sel_dma && bus_we && (bus_addr[7:0] == 8'h18) && bus_wdata[0];
+    assign dma_rdata     = {62'b0, dma_done_q, !dma_cmd_ready};
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+        if (!rst_ni) begin
+            dma_src_q  <= '0;
+            dma_dst_q  <= '0;
+            dma_len_q  <= '0;
+            dma_zero_q <= 1'b0;
+            dma_done_q <= 1'b0;
+        end else begin
+            if (dma_done)          dma_done_q <= 1'b1;
+            else if (dma_cmd_valid) dma_done_q <= 1'b0;
+
+            if (bus_req && sel_dma && bus_we) begin
+                unique case (bus_addr[7:0])
+                    8'h00: dma_src_q  <= bus_wdata[PADDR_W-1:0];
+                    8'h08: dma_dst_q  <= bus_wdata[PADDR_W-1:0];
+                    8'h10: dma_len_q  <= bus_wdata[31:0];
+                    8'h18: dma_zero_q <= bus_wdata[1];
+                    default: ;
+                endcase
+            end
+        end
+    end
+
+    ar_dma #(.ADDR_W(PADDR_W), .DATA_W(XLEN)) u_dma (
+        .clk_i       (clk_i),
+        .rst_ni      (rst_ni),
+        .cmd_valid_i (dma_cmd_valid),
+        .cmd_ready_o (dma_cmd_ready),
+        .cmd_zero_i  (bus_wdata[1] | (dma_zero_q & 1'b0)),
+        .cmd_src_i   (dma_src_q),
+        .cmd_dst_i   (dma_dst_q),
+        .cmd_bytes_i (dma_len_q),
+        .done_o      (dma_done),
+        .mem_valid_o (dma_mem_valid),
+        .mem_ready_i (dma_mem_ready),
+        .mem_we_o    (dma_mem_we),
+        .mem_addr_o  (dma_mem_addr),
+        .mem_wdata_o (dma_mem_wdata),
+        .mem_rdata_i (bus_rdata)
+    );
+
     // DRAM passthrough
     assign dram_req_o   = bus_req && sel_dram;
     assign dram_we_o    = bus_we;
@@ -264,6 +352,9 @@ module soc_top
             bus_valid = bus_req;
         end else if (sel_sha) begin
             bus_rdata = sha_rdata;
+            bus_valid = bus_req;
+        end else if (sel_dma) begin
+            bus_rdata = dma_rdata;
             bus_valid = bus_req;
         end else begin
             bus_rdata = dram_rdata_i;

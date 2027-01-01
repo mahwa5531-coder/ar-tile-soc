@@ -42,3 +42,4 @@ jobs:
           make sim-crc
           make sim-isa
           make sim-bulk
+          make sim-dma
