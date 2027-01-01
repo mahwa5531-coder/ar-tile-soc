@@ -143,10 +143,11 @@ module soc_top
     );
 
     // Private per-hart CRC32C Offload MMIO (0x2000_0000):
-    // Zero cross-tenant corruption: each hart gets its own isolated 271-cell engine.
+    // Zero cross-tenant corruption: each hart gets its own isolated engine.
     //   +0x00 (W): init with seed (e.g. 0xFFFF_FFFF)
-    //   +0x08 (W): push 1 byte (data_i = wdata[7:0])
+    //   +0x08 (W): push 1 byte  (data_i = wdata[7:0])
     //   +0x10 (R): read final inverted CRC32C digest
+    //   +0x18 (W): push 8 little-endian bytes/cycle (data64_i = wdata[63:0])
     logic [N_CORES-1:0]       crc_ready;
     logic [31:0]              crc_raw   [N_CORES];
     logic [31:0]              crc_final [N_CORES];
@@ -162,6 +163,8 @@ module soc_top
                 .seed_i      (bus_wdata[31:0]),
                 .valid_i     (bus_req && sel_crc && bus_we && gnt[ch] && (bus_addr[7:0] == 8'h08)),
                 .data_i      (bus_wdata[7:0]),
+                .valid8_i    (bus_req && sel_crc && bus_we && gnt[ch] && (bus_addr[7:0] == 8'h18)),
+                .data64_i    (bus_wdata),
                 .ready_o     (crc_ready[ch]),
                 .crc_raw_o   (crc_raw[ch]),
                 .crc_final_o (crc_final[ch])

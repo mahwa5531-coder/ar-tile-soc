@@ -7,6 +7,7 @@
 #define CRC_INIT   ((volatile uint64_t *)0x20000000UL)
 #define CRC_DATA   ((volatile uint64_t *)0x20000008UL)
 #define CRC_RESULT ((volatile uint64_t *)0x20000010UL)
+#define CRC_DATA64 ((volatile uint64_t *)0x20000018UL)
 
 static inline uint64_t rdcycle(void) {
     uint64_t c;
@@ -61,11 +62,25 @@ static uint32_t hw_crc32c(const uint8_t *data, uint32_t len) {
     return (uint32_t)(*CRC_RESULT);
 }
 
+static uint32_t hw_crc32c_8b(const uint8_t *data, uint32_t len) {
+    *CRC_INIT = 0xFFFFFFFFULL;
+    uint32_t i = 0;
+    for (; i + 8 <= len; i += 8) {
+        uint64_t w;
+        __builtin_memcpy(&w, data + i, 8);
+        *CRC_DATA64 = w;
+    }
+    for (; i < len; i++) {
+        *CRC_DATA = (uint64_t)data[i];
+    }
+    return (uint32_t)(*CRC_RESULT);
+}
+
 int main(uint64_t hartid) {
     if (hartid != 0) return 0;
 
     const uint8_t vec[] = "123456789";
-    uint64_t t0, t1, sw_cyc, hw_cyc;
+    uint64_t t0, t1, sw_cyc, hw_cyc, hw8_cyc;
 
     puts_uart("\n=== AR-Tile RV64 Live SoC Boot OK ===\n");
 
@@ -79,16 +94,24 @@ int main(uint64_t hartid) {
     t1 = rdcycle();
     hw_cyc = t1 - t0;
 
-    puts_uart("SW CRC32C: "); put_hex32(sw_val);
+    t0 = rdcycle();
+    uint32_t hw8_val = hw_crc32c_8b(vec, 9);
+    t1 = rdcycle();
+    hw8_cyc = t1 - t0;
+
+    puts_uart("SW  CRC32C:    "); put_hex32(sw_val);
     puts_uart(" | cycles="); put_u64(sw_cyc); puts_uart("\n");
 
-    puts_uart("HW CRC32C: "); put_hex32(hw_val);
+    puts_uart("HW1 CRC32C:    "); put_hex32(hw_val);
     puts_uart(" | cycles="); put_u64(hw_cyc); puts_uart("\n");
 
-    if (sw_val == 0xE3069283U && hw_val == 0xE3069283U) {
+    puts_uart("HW8 CRC32C:    "); put_hex32(hw8_val);
+    puts_uart(" | cycles="); put_u64(hw8_cyc); puts_uart("\n");
+
+    if (sw_val == 0xE3069283U && hw_val == 0xE3069283U && hw8_val == 0xE3069283U) {
         puts_uart("MATCH: PASS (IEEE Castagnoli 0xE3069283)\n");
-        puts_uart("SPEEDUP: "); put_u64(sw_cyc / (hw_cyc ? hw_cyc : 1));
-        puts_uart("x faster via ar_crc32c offload\n");
+        puts_uart("SPEEDUP (HW8 vs SW): "); put_u64(sw_cyc / (hw8_cyc ? hw8_cyc : 1));
+        puts_uart("x faster\n");
     } else {
         puts_uart("MATCH: FAIL\n");
     }

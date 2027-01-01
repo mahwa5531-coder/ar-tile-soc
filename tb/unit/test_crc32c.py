@@ -20,7 +20,9 @@ async def run_crc(dut, payload: bytes) -> int:
     dut.init_i.value = 1
     dut.seed_i.value = 0xFFFFFFFF
     dut.valid_i.value = 0
+    dut.valid8_i.value = 0
     dut.data_i.value = 0
+    dut.data64_i.value = 0
     await RisingEdge(dut.clk_i)
 
     dut.init_i.value = 0
