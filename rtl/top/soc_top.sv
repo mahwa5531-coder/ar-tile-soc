@@ -88,6 +88,9 @@ module soc_top
                 .dmem_wstrb_o (c_wstrb[h]),
                 .dmem_rdata_i (bus_rdata),
                 .dmem_valid_i   (c_valid[h]),
+                .mtip_i         (clint_mtip[h]),
+                .msip_i         (clint_msip[h]),
+                .meip_i         (plic_meip[h]),
                 .icache_flush_o (c_ic_flush[h]),
                 .halted_o       (halted_o[h]),
                 .pc_o           (pc_o[h])
@@ -165,8 +168,9 @@ module soc_top
     end
 
     // Address decode
-    logic sel_clint, sel_uart, sel_crc, sel_sha, sel_dma, sel_perf, sel_dram;
+    logic sel_clint, sel_plic, sel_uart, sel_crc, sel_sha, sel_dma, sel_perf, sel_dram;
     assign sel_clint = (bus_addr >= ADDR_CLINT_BASE) && (bus_addr < ADDR_CLINT_BASE + 40'h1_0000);
+    assign sel_plic  = (bus_addr >= ADDR_PLIC_BASE)  && (bus_addr < ADDR_PLIC_BASE  + 40'h40_0000);
     assign sel_uart  = (bus_addr >= ADDR_UART_BASE)  && (bus_addr < ADDR_UART_BASE  + 40'h1000);
     assign sel_crc   = (bus_addr >= ADDR_ACCEL_BASE) && (bus_addr < ADDR_ACCEL_BASE + 40'h0100);
     assign sel_sha   = (bus_addr >= (ADDR_ACCEL_BASE + 40'h0100)) &&
@@ -175,7 +179,22 @@ module soc_top
                        (bus_addr <  (ADDR_ACCEL_BASE + 40'h0300));
     assign sel_perf  = (bus_addr >= (ADDR_ACCEL_BASE + 40'h0300)) &&
                        (bus_addr <  (ADDR_ACCEL_BASE + 40'h0400));
-    assign sel_dram  = !(sel_clint || sel_uart || sel_crc || sel_sha || sel_dma || sel_perf);
+    assign sel_dram  = !(sel_clint || sel_plic || sel_uart || sel_crc || sel_sha || sel_dma || sel_perf);
+
+    // PLIC (external interrupts)
+    logic [31:0]        plic_rdata;
+    logic [N_CORES-1:0] plic_meip;
+    ar_plic #(.N_SRCS(8), .N_HARTS(N_CORES)) u_plic (
+        .clk_i     (clk_i),
+        .rst_ni    (rst_ni),
+        .irq_src_i (8'd0),
+        .req_i     (bus_req && sel_plic),
+        .we_i      (bus_we),
+        .offset_i  (bus_addr[23:0]),
+        .wdata_i   (bus_wdata[31:0]),
+        .rdata_o   (plic_rdata),
+        .meip_o    (plic_meip)
+    );
 
     // CLINT (all N cores)
     logic [63:0]        clint_rdata;
@@ -402,6 +421,9 @@ module soc_top
         if (sel_clint) begin
             bus_rdata = clint_rdata;
             bus_valid = bus_req;
+        end else if (sel_plic) begin
+            bus_rdata = {32'b0, plic_rdata};
+            bus_valid = bus_req;
         end else if (sel_uart) begin
             bus_rdata = {56'b0, uart_rdata};
             bus_valid = bus_req;
@@ -424,6 +446,6 @@ module soc_top
     end
 
     logic _unused_ok;
-    assign _unused_ok = &{1'b0, clint_mtip, clint_msip, crc_ready, gnt_hart};
+    assign _unused_ok = &{1'b0, crc_ready, gnt_hart};
 
 endmodule : soc_top

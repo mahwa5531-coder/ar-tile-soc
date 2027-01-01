@@ -23,6 +23,11 @@ module ar_csr
     output logic [XLEN-1:0]               mtvec_o,
     output logic [XLEN-1:0]               mepc_o,
     output priv_mode_e                    priv_o,
+    output logic                          irq_pending_o,
+    output logic [XLEN-1:0]               irq_cause_o,
+    input  logic                          mtip_i,
+    input  logic                          msip_i,
+    input  logic                          meip_i,
     output logic [PMP_REGIONS-1:0][7:0]   pmpcfg_o,
     output logic [PMP_REGIONS-1:0][PADDR_W-3:0] pmpaddr_o
 );
@@ -36,6 +41,27 @@ module ar_csr
 
     assign pmpcfg_o  = pmpcfg_q;
     assign pmpaddr_o = pmpaddr_q;
+
+    // Live machine interrupt pending view (MEIP=11, MTIP=7, MSIP=3)
+    logic [XLEN-1:0] mip_eff;
+    assign mip_eff = {mip_q[63:12], meip_i, mip_q[10:8], mtip_i, mip_q[6:4], msip_i, mip_q[2:0]};
+
+    always_comb begin
+        irq_pending_o = 1'b0;
+        irq_cause_o   = '0;
+        if (mstatus_q[3]) begin // mstatus.MIE
+            if (meip_i && mie_q[11]) begin
+                irq_pending_o = 1'b1;
+                irq_cause_o   = {1'b1, 63'd11};
+            end else if (msip_i && mie_q[3]) begin
+                irq_pending_o = 1'b1;
+                irq_cause_o   = {1'b1, 63'd3};
+            end else if (mtip_i && mie_q[7]) begin
+                irq_pending_o = 1'b1;
+                irq_cause_o   = {1'b1, 63'd7};
+            end
+        end
+    end
 
     // Advertise ONLY implemented extensions: RV64IM (I=bit 8, M=bit 12, MXL=2 at [63:62])
     localparam logic [XLEN-1:0] MISA_VAL =
@@ -55,7 +81,7 @@ module ar_csr
             CSR_MEPC:      csr_rdata_o = mepc_q;
             CSR_MCAUSE:    csr_rdata_o = mcause_q;
             CSR_MTVAL:     csr_rdata_o = mtval_q;
-            CSR_MIP:       csr_rdata_o = mip_q;
+            CSR_MIP:       csr_rdata_o = mip_eff;
             CSR_SATP:      csr_rdata_o = satp_q;
             CSR_MCYCLE:    csr_rdata_o = mcycle_q;
             CSR_MINSTRET:  csr_rdata_o = minstret_q;

@@ -22,13 +22,13 @@ SIM_SRCS  := $(PKG_SRCS) \
              rtl/core/ar_lsu.sv rtl/core/ar_muldiv.sv rtl/core/ar_pmp.sv rtl/core/ar_regfile.sv \
              rtl/core/ar_core_tile.sv \
              rtl/mem/ar_icache.sv \
-             rtl/uncore/ar_arb.sv rtl/uncore/ar_clint.sv rtl/uncore/ar_uart.sv \
+             rtl/uncore/ar_arb.sv rtl/uncore/ar_clint.sv rtl/uncore/ar_plic.sv rtl/uncore/ar_uart.sv \
              rtl/accel/ar_crc32c.sv rtl/accel/ar_dma.sv rtl/accel/ar_sha256.sv \
              rtl/top/soc_top.sv
 
 SIM_BIN   := $(BUILD_DIR)/obj_dir/Vsoc_top
 
-.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk sim-dma sim-stress sim-cpu sim-matrix clean
+.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk sim-dma sim-stress sim-cpu sim-matrix sim-irq clean
 
 help:
 	@echo "AR-Tile v1.0 targets:"
@@ -44,6 +44,7 @@ help:
 	@echo "  make sim-stress - Build & run test_stress.c (4-hart contention)"
 	@echo "  make sim-cpu    - Build & run bench_cpu.c (mcycle/minstret CPI & IPC)"
 	@echo "  make sim-matrix - Build & run test_matrix.c (7-category matrix)"
+	@echo "  make sim-irq    - Build & run test_irq.c (CLINT timer & SW IRQs)"
 	@echo "  make clean    - Remove build artifacts"
 
 tools:
@@ -109,6 +110,11 @@ sim-matrix: build-sim
 	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/test_matrix.c -o $(BUILD_DIR)/test_matrix.elf
 	$(OBJCOPY) -O binary $(BUILD_DIR)/test_matrix.elf $(BUILD_DIR)/test_matrix.bin
 	$(SIM_BIN) $(BUILD_DIR)/test_matrix.bin
+
+sim-irq: build-sim
+	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/test_irq.c -o $(BUILD_DIR)/test_irq.elf
+	$(OBJCOPY) -O binary $(BUILD_DIR)/test_irq.elf $(BUILD_DIR)/test_irq.bin
+	$(SIM_BIN) $(BUILD_DIR)/test_irq.bin
 
 clean:
 	rm -rf obj_dir build synth/work $(BUILD_DIR) *.vcd *.fst

@@ -46,3 +46,4 @@ jobs:
           make sim-dma
           make sim-stress
           make sim-matrix
+          make sim-irq

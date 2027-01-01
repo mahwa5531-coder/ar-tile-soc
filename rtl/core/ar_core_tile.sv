@@ -26,6 +26,10 @@ module ar_core_tile
     output logic [7:0]         dmem_wstrb_o,
     input  logic [XLEN-1:0]    dmem_rdata_i,
     input  logic               dmem_valid_i,
+    // Machine interrupts (CLINT + PLIC)
+    input  logic               mtip_i,
+    input  logic               msip_i,
+    input  logic               meip_i,
     // Status
     output logic               icache_flush_o,
     output logic               halted_o,
@@ -63,7 +67,9 @@ module ar_core_tile
     logic [7:0]      lsu_wstrb;
     logic [XLEN-1:0] csr_rdata, csr_wdata, mtvec, mepc;
     priv_mode_e      priv;
-    logic            pmp_allow;
+    logic            pmp_allow, pmp_exec_allow;
+    logic            irq_pending;
+    logic [XLEN-1:0] irq_cause;
     logic            instr_ret;
 
     // Live programmable PMP config/addr wires driven by ar_csr
@@ -164,7 +170,15 @@ module ar_core_tile
         trap_cause = 64'd0;
         trap_val   = 64'd0;
         if (state_q == ST_EXEC) begin
-            if (illegal && !is_ecall && !is_ebreak) begin
+            if (irq_pending) begin
+                take_trap  = 1'b1;
+                trap_cause = irq_cause;
+                trap_val   = '0;
+            end else if (!pmp_exec_allow) begin
+                take_trap  = 1'b1;
+                trap_cause = 64'd1; // Instruction access fault (PMP exec violation)
+                trap_val   = pc_q;
+            end else if (illegal && !is_ecall && !is_ebreak) begin
                 take_trap  = 1'b1;
                 trap_cause = 64'd2; // Illegal instruction
                 trap_val   = {32'b0, instr_q};
@@ -210,12 +224,17 @@ module ar_core_tile
         .mret_i       ((state_q == ST_EXEC) && is_mret),
         .mtvec_o      (mtvec),
         .mepc_o       (mepc),
-        .priv_o       (priv),
-        .pmpcfg_o     (pmpcfg_live),
-        .pmpaddr_o    (pmpaddr_live)
+        .priv_o        (priv),
+        .irq_pending_o (irq_pending),
+        .irq_cause_o   (irq_cause),
+        .mtip_i        (mtip_i),
+        .msip_i        (msip_i),
+        .meip_i        (meip_i),
+        .pmpcfg_o      (pmpcfg_live),
+        .pmpaddr_o     (pmpaddr_live)
     );
 
-    ar_pmp u_pmp (
+    ar_pmp u_pmp_data (
         .priv_i       (priv),
         .addr_i       (eff_addr[PADDR_W-1:0]),
         .size_bytes_i (4'd1 << mem_size),
@@ -225,6 +244,18 @@ module ar_core_tile
         .pmpcfg_i     (pmpcfg_live),
         .pmpaddr_i    (pmpaddr_live),
         .allow_o      (pmp_allow)
+    );
+
+    ar_pmp u_pmp_exec (
+        .priv_i       (priv),
+        .addr_i       (pc_q[PADDR_W-1:0]),
+        .size_bytes_i (4'd4),
+        .is_read_i    (1'b0),
+        .is_write_i   (1'b0),
+        .is_exec_i    (1'b1),
+        .pmpcfg_i     (pmpcfg_live),
+        .pmpaddr_i    (pmpaddr_live),
+        .allow_o      (pmp_exec_allow)
     );
 
     // Bus outputs — overlap IF of PC+4 during non-redirecting ST_EXEC (2-stage pipeline)
