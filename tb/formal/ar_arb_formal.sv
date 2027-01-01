@@ -30,18 +30,27 @@ module ar_arb_formal #(
 
     logic [N-1:0] seen_q = '0;
     logic [2:0]   full_cnt_q = '0;
+    logic         hold_q = 1'b0;
+    logic [N-1:0] hold_gnt_q = '0;
 
     always_ff @(posedge clk_i) begin
         past_valid <= 1'b1;
         if (past_valid) begin
-            // 1. Grant validity matches presence of any request (work-conserving)
-            assert (gnt_valid_o == (|req_i));
-            // 2. No request -> zero grant
+            // 0. Grant stability: if previous cycle had a grant and !advance_i, grant MUST not change!
+            if (hold_q) begin
+                assert (gnt_valid_o && (gnt_o == hold_gnt_q));
+            end
+            hold_q     <= gnt_valid_o && !advance_i;
+            hold_gnt_q <= gnt_o;
+
+            // 1. Grant validity matches presence of any request (work-conserving when unlocked)
+            if (!hold_q) assert (gnt_valid_o == (|req_i));
+            // 2. No request & unlocked -> zero grant
             if (!gnt_valid_o) assert (gnt_o == '0);
             // 3. Grant is strictly one-hot when valid
             if (gnt_valid_o) assert (gnt_o != '0 && ((gnt_o & (gnt_o - 1'b1)) == '0));
-            // 4. Every granted bit was actually requested
-            assert ((gnt_o & ~req_i) == '0);
+            // 4. Every granted bit was actually requested (when newly picking)
+            if (!hold_q) assert ((gnt_o & ~req_i) == '0);
 
             // 5. Bounded fairness under full contention: all N requestors served within N cycles
             if ((req_i == '1) && advance_i) begin

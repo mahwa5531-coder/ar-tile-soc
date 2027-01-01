@@ -63,6 +63,7 @@ module soc_top
 
     // DMA master signals
     logic                              dma_mem_valid, dma_mem_we, dma_mem_ready;
+    logic [7:0]                        dma_mem_wstrb;
     logic [PADDR_W-1:0]                dma_mem_addr;
     logic [XLEN-1:0]                   dma_mem_wdata;
 
@@ -126,7 +127,7 @@ module soc_top
         m_we[DMA_IDX]    = dma_mem_we;
         m_addr[DMA_IDX]  = dma_mem_addr;
         m_wdata[DMA_IDX] = dma_mem_wdata;
-        m_wstrb[DMA_IDX] = dma_mem_we ? 8'hFF : 8'h00;
+        m_wstrb[DMA_IDX] = dma_mem_we ? dma_mem_wstrb : 8'h00;
     end
 
     // Fair round-robin arbiter across all N cores + DMA master
@@ -356,6 +357,7 @@ module soc_top
         .mem_valid_o (dma_mem_valid),
         .mem_ready_i (dma_mem_ready),
         .mem_we_o    (dma_mem_we),
+        .mem_wstrb_o (dma_mem_wstrb),
         .mem_addr_o  (dma_mem_addr),
         .mem_wdata_o (dma_mem_wdata),
         .mem_rdata_i (bus_rdata)

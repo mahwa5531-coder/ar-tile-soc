@@ -91,6 +91,7 @@ module ar_id_stage
                 use_imm_o = 1'b1;
                 reg_we_o  = 1'b1;
                 is_jalr_o = 1'b1;
+                if (funct3 != 3'b000) illegal_o = 1'b1;
             end
             OPC_BRANCH: begin
                 imm_o       = {{51{instr_i[31]}}, instr_i[31], instr_i[7],
@@ -106,12 +107,14 @@ module ar_id_stage
                 use_imm_o      = 1'b1;
                 mem_re_o       = 1'b1;
                 reg_we_o       = 1'b1;
+                if (funct3 == 3'b111) illegal_o = 1'b1;
             end
             OPC_STORE: begin
                 imm_o      = {{52{instr_i[31]}}, instr_i[31:25], instr_i[11:7]};
                 mem_size_o = mem_size_e'(funct3[1:0]);
                 use_imm_o  = 1'b1;
                 mem_we_o   = 1'b1;
+                if (funct3[2]) illegal_o = 1'b1;
             end
             OPC_OP_IMM, OPC_OP_IMM_32: begin
                 imm_o     = {{52{instr_i[31]}}, instr_i[31:20]};

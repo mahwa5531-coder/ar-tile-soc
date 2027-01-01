@@ -161,19 +161,23 @@ int main(uint64_t hartid) {
         __asm__ volatile ("csrw pmpcfg0,  %0" :: "r"(cfg));
 
         int ok = 1;
-        // Read base: allowed by region 0
+        // 4-byte read fully inside region 0 NA4 [base, base+3]: MUST succeed
         g_traps = 0;
-        uint64_t v = reg[0];
-        if (g_traps != 0 || v != 0x1111111111111111ULL) ok = 0;
-        // Write base: MUST trap (region 0 R-only wins over region 1 RW!)
+        uint32_t v32 = *(volatile uint32_t *)&reg[0];
+        if (g_traps != 0 || v32 != 0x11111111U) ok = 0;
+        // 8-byte read crossing out of region 0 NA4 [base, base+7]: MUST trap mcause=5 (P0-C!)
         g_traps = 0;
-        __asm__ volatile ("sd %0, 0(%1)" :: "r"(0x9999ULL), "r"(base));
+        uint64_t v64 = reg[0]; (void)v64;
+        if (g_traps != 1 || g_cause != 5) ok = 0;
+        // Write 4 bytes inside region 0 R-only: MUST trap mcause=7
+        g_traps = 0;
+        __asm__ volatile ("sw %0, 0(%1)" :: "r"(0x9999U), "r"(base));
         if (g_traps != 1 || g_cause != 7) ok = 0;
-        // Write base+8: outside region 0, inside region 1 -> MUST succeed!
+        // Write base+8: outside region 0, fully inside region 1 -> MUST succeed!
         g_traps = 0;
         reg[1] = 0x2222ULL;
         if (g_traps != 0 || reg[1] != 0x2222ULL) ok = 0;
-        fails += report("4. PMP priority/NA4/NAPOT boundary", ok);
+        fails += report("4. PMP priority/NA4/NAPOT/cross-boundary", ok);
     }
 
     // 5. minstret does NOT count trapped instruction

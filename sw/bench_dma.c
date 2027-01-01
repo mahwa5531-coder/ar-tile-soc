@@ -55,8 +55,22 @@ int main(uint64_t hartid) {
 
     int zr_ok = 1;
     for (int i = 0; i < 128; i++) if (g_dst[i] != 0ULL) zr_ok = 0;
-    puts_uart("DMA ZERO 1KB | cycles="); put_u64(dma_zr);
+    puts_uart("DMA ZERO 1KB | cycles="); put_u64(zr_ok ? dma_zr : 0);
     puts_uart(zr_ok ? " | PASS\n" : " | FAIL\n");
 
-    return (cp_ok && zr_ok) ? 0 : 1;
+    // 3. Partial final-beat test: 9-byte COPY must NOT overwrite bytes [9..15]!
+    volatile uint8_t *db = (volatile uint8_t *)g_dst;
+    volatile uint8_t *sb = (volatile uint8_t *)g_src;
+    for (int i = 0; i < 16; i++) { sb[i] = (uint8_t)(0x40 + i); db[i] = 0xEE; }
+    *DMA_SRC = (uint64_t)g_src;
+    *DMA_DST = (uint64_t)g_dst;
+    *DMA_LEN = 9ULL;
+    *DMA_CMD = 1ULL;
+    while ((*DMA_STAT & 2ULL) == 0ULL) { }
+    int part_ok = 1;
+    for (int i = 0; i < 9; i++)  if (db[i] != (uint8_t)(0x40 + i)) part_ok = 0;
+    for (int i = 9; i < 16; i++) if (db[i] != 0xEE)                part_ok = 0;
+    puts_uart(part_ok ? "DMA PARTIAL 9B (no clobber) | PASS\n" : "DMA PARTIAL 9B | FAIL\n");
+
+    return (cp_ok && zr_ok && part_ok) ? 0 : 1;
 }

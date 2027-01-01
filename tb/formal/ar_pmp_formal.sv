@@ -27,14 +27,15 @@ module ar_pmp_formal
     end
 
     ar_pmp #(.N_REGIONS(16)) dut (
-        .priv_i     (priv_i),
-        .addr_i     (addr_i),
-        .is_read_i  (is_read_i),
-        .is_write_i (is_write_i),
-        .is_exec_i  (is_exec_i),
-        .pmpcfg_i   (pmpcfg),
-        .pmpaddr_i  (pmpaddr),
-        .allow_o    (allow_o)
+        .priv_i       (priv_i),
+        .addr_i       (addr_i),
+        .size_bytes_i (4'd8),
+        .is_read_i    (is_read_i),
+        .is_write_i   (is_write_i),
+        .is_exec_i    (is_exec_i),
+        .pmpcfg_i     (pmpcfg),
+        .pmpaddr_i    (pmpaddr),
+        .allow_o      (allow_o)
     );
 
     always_comb begin

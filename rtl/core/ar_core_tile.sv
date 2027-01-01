@@ -214,14 +214,15 @@ module ar_core_tile
     );
 
     ar_pmp u_pmp (
-        .priv_i     (priv),
-        .addr_i     (eff_addr[PADDR_W-1:0]),
-        .is_read_i  (mem_re),
-        .is_write_i (mem_we),
-        .is_exec_i  (1'b0),
-        .pmpcfg_i   (pmpcfg_live),
-        .pmpaddr_i  (pmpaddr_live),
-        .allow_o    (pmp_allow)
+        .priv_i       (priv),
+        .addr_i       (eff_addr[PADDR_W-1:0]),
+        .size_bytes_i (4'd1 << mem_size),
+        .is_read_i    (mem_re),
+        .is_write_i   (mem_we),
+        .is_exec_i    (1'b0),
+        .pmpcfg_i     (pmpcfg_live),
+        .pmpaddr_i    (pmpaddr_live),
+        .allow_o      (pmp_allow)
     );
 
     // Bus outputs — overlap IF of PC+4 during non-redirecting ST_EXEC (2-stage pipeline)

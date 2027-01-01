@@ -20,13 +20,15 @@ module ar_dma #(
     // Simple master memory port
     output logic              mem_valid_o,
     input  logic              mem_ready_i,
-    output logic              mem_we_o,
-    output logic [ADDR_W-1:0] mem_addr_o,
+    output logic                mem_we_o,
+    output logic [DATA_W/8-1:0] mem_wstrb_o,
+    output logic [ADDR_W-1:0]   mem_addr_o,
     output logic [DATA_W-1:0] mem_wdata_o,
     input  logic [DATA_W-1:0] mem_rdata_i
 );
 
-    localparam logic [31:0] BEAT_BYTES = DATA_W / 8;
+    localparam int unsigned STRB_W     = DATA_W / 8;
+    localparam logic [31:0] BEAT_BYTES = STRB_W;
 
     typedef enum logic [1:0] { ST_IDLE, ST_READ, ST_WRITE, ST_DONE } state_e;
     state_e state_q;
@@ -40,6 +42,9 @@ module ar_dma #(
     assign done_o      = (state_q == ST_DONE);
     assign mem_valid_o = (state_q == ST_READ) || (state_q == ST_WRITE);
     assign mem_we_o    = (state_q == ST_WRITE);
+    assign mem_wstrb_o = (state_q != ST_WRITE) ? '0
+                       : (rem_q >= BEAT_BYTES) ? '1
+                       : ((STRB_W'(1) << rem_q[2:0]) - STRB_W'(1));
     assign mem_addr_o  = (state_q == ST_READ) ? src_q : dst_q;
     assign mem_wdata_o = zero_q ? '0 : buf_q;
 
