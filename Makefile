@@ -27,13 +27,14 @@ SIM_SRCS  := $(PKG_SRCS) \
 
 SIM_BIN   := $(BUILD_DIR)/obj_dir/Vsoc_top
 
-.PHONY: help tools lint synth build-sim sim sim-crc sim-isa sim-bulk clean
+.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk clean
 
 help:
 	@echo "AR-Tile v1.0 targets:"
 	@echo "  make tools    - Verify installed EDA toolchain versions"
 	@echo "  make lint     - Verilator -Wall lint on all SystemVerilog RTL"
 	@echo "  make synth    - Yosys gate synthesis & cell count (ar_crc32c)"
+	@echo "  make formal   - yosys-smtbmc + Z3 formal proof (ar_arb)"
 	@echo "  make sim      - Build & run 4-core bench_multicore.c"
 	@echo "  make sim-crc  - Build & run gated hart-0 bench_crc.c (HW vs SW CRC32C)"
 	@echo "  make sim-isa  - Build & run test_isa_sanity.c (misa + misaligned traps)"
@@ -51,6 +52,10 @@ lint:
 
 synth:
 	$(YOSYS) -s synth/synth_module.ys
+
+formal:
+	$(YOSYS) -q -p "read_verilog -sv -formal rtl/uncore/ar_arb.sv tb/formal/ar_arb_formal.sv; prep -top ar_arb_formal; async2sync; dffunmap; write_smt2 -wires /tmp/ar_arb_formal.smt2"
+	yosys-smtbmc -s z3 -t 16 /tmp/ar_arb_formal.smt2
 
 build-sim:
 	@mkdir -p $(BUILD_DIR)
