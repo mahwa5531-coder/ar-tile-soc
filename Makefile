@@ -27,7 +27,7 @@ SIM_SRCS  := $(PKG_SRCS) \
 
 SIM_BIN   := $(BUILD_DIR)/obj_dir/Vsoc_top
 
-.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk sim-dma sim-stress clean
+.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk sim-dma sim-stress sim-cpu clean
 
 help:
 	@echo "AR-Tile v1.0 targets:"
@@ -41,6 +41,7 @@ help:
 	@echo "  make sim-bulk - Build & run bench_bulk.c (64B/1KB/4KB CRC32C + SHA-256)"
 	@echo "  make sim-dma    - Build & run bench_dma.c (HW DMA copy/zero 1KB)"
 	@echo "  make sim-stress - Build & run test_stress.c (4-hart contention)"
+	@echo "  make sim-cpu    - Build & run bench_cpu.c (mcycle/minstret CPI & IPC)"
 	@echo "  make clean    - Remove build artifacts"
 
 tools:
@@ -96,6 +97,11 @@ sim-stress: build-sim
 	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/test_stress.c -o $(BUILD_DIR)/test_stress.elf
 	$(OBJCOPY) -O binary $(BUILD_DIR)/test_stress.elf $(BUILD_DIR)/test_stress.bin
 	$(SIM_BIN) $(BUILD_DIR)/test_stress.bin
+
+sim-cpu: build-sim
+	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/bench_cpu.c -o $(BUILD_DIR)/bench_cpu.elf
+	$(OBJCOPY) -O binary $(BUILD_DIR)/bench_cpu.elf $(BUILD_DIR)/bench_cpu.bin
+	$(SIM_BIN) $(BUILD_DIR)/bench_cpu.bin
 
 clean:
 	rm -rf obj_dir build synth/work $(BUILD_DIR) *.vcd *.fst

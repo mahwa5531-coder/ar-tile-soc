@@ -46,6 +46,14 @@ All numbers below were measured directly on WSL Ubuntu using:
 
 *(Total `bench_bulk.c` simulation dropped from **`798,030` → `486,385` cycles** (`1.64×` overall speedup) from an 11-line IF/EX fetch-execute overlap in `ar_core_tile.sv`.)*
 
+### Core Efficiency Proof (`make sim-cpu` — `sw/bench_cpu.c`, 2,000 iters)
+| Metric | Measured Value |
+| :--- | :--- |
+| **Instructions Retired (`minstret`)** | `56,125` |
+| **Total Cycles (`mcycle`)** | `71,300` |
+| **CPI** | **`1.27`** |
+| **IPC** | **`0.78`** |
+
 ### 4-Core Parallel Boot & Shared-Bus Proof (`sw/bench_multicore.c`)
 | Metric | Result |
 | :--- | :--- |
