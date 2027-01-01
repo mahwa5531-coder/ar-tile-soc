@@ -1,0 +1,29 @@
+# Simulation & build artifacts
+obj_dir/
+build/
+out/
+dist/
+*.o
+*.elf
+*.bin
+*.hex
+*.map
+*.vcd
+*.fst
+*.ghw
+*.log
+
+# Synthesis / physical temp files
+synth/work/
+*.blif
+*.json
+*.stat
+*.abc
+
+# Python / OS / Editor
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db
+.vscode/
