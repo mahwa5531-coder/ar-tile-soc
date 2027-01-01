@@ -36,13 +36,15 @@ All numbers below were measured directly on WSL Ubuntu using:
 | Software (`RV64IM`) | `0xE3069283` | `1,122` | `1.0×` |
 | Hardware (`ar_crc32c` MMIO) | `0xE3069283` | `109` | **`10×` faster** |
 
-### Bulk Throughput Proof (`make sim-bulk` — `sw/bench_bulk.c`)
-| Workload | Software Cycles | HW1 Cycles | HW8 Cycles | Measured Speedup | Match |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`CRC32C` `64 B`** | `7,889` | `658` | **`184`** | **`42×` faster** | OK |
-| **`CRC32C` `1,024 B`** | `125,969` | `10,258` | **`2,584`** | **`48×` faster** | OK |
-| **`CRC32C` `4,096 B`** | `503,825` | `40,978` | **`10,264`** (`2.5 cyc/B`) | **`49×` faster** | OK |
-| **`SHA-256` `256 B` (4 blocks)** | `41,655` | — | **`2,351`** | **`17×` faster** | OK |
+### Bulk Throughput Proof (`make sim-bulk` — `sw/bench_bulk.c`, with 2-Stage IF/EX Overlap)
+| Workload | Before (FSM) SW | After (Overlap) SW | After HW1 | After HW8 | HW8 Speedup vs SW | Match |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`CRC32C` `64 B`** | `7,889` | **`4,551`** (`1.73×`) | `588` | **`128`** | **`35×` faster** | OK |
+| **`CRC32C` `1,024 B`** | `125,969` | **`72,711`** (`1.73×`) | `9,228` | **`1,808`** | **`40×` faster** | OK |
+| **`CRC32C` `4,096 B`** | `503,825` | **`290,823`** (`1.73×`) | `36,876` | **`7,184`** (`1.75 cyc/B`) | **`40×` faster** | OK |
+| **`SHA-256` `256 B` (4 blocks)** | `41,655` | **`23,239`** (`1.79×`) | — | **`1,803`** | **`12×` faster** | OK |
+
+*(Total `bench_bulk.c` simulation dropped from **`798,030` → `486,385` cycles** (`1.64×` overall speedup) from an 11-line IF/EX fetch-execute overlap in `ar_core_tile.sv`.)*
 
 ### 4-Core Parallel Boot & Shared-Bus Proof (`sw/bench_multicore.c`)
 | Metric | Result |
