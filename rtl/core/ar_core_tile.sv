@@ -249,8 +249,8 @@ module ar_core_tile
         end
     end
 
-    // Main FSM
-    assign instr_ret = (state_q == ST_EXEC && !is_muldiv && !mem_re && !mem_we) ||
+    // Main FSM — faulting instructions do NOT retire (do not increment minstret)
+    assign instr_ret = (state_q == ST_EXEC && !take_trap && !is_muldiv && !mem_re && !mem_we) ||
                        (state_q == ST_MULDIV && md_rsp_valid) ||
                        (state_q == ST_MEM && dmem_valid_i);
 

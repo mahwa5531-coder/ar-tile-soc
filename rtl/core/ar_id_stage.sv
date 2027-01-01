@@ -125,8 +125,17 @@ module ar_id_stage
                     3'b100: alu_op_o = ALU_XOR;
                     3'b110: alu_op_o = ALU_OR;
                     3'b111: alu_op_o = ALU_AND;
-                    3'b001: alu_op_o = ALU_SLL;
-                    3'b101: alu_op_o = instr_i[30] ? ALU_SRA : ALU_SRL;
+                    3'b001: begin
+                        alu_op_o = ALU_SLL;
+                        if (is_word_o ? (funct7 != 7'b0000000) : (instr_i[31:26] != 6'b000000))
+                            illegal_o = 1'b1;
+                    end
+                    3'b101: begin
+                        alu_op_o = instr_i[30] ? ALU_SRA : ALU_SRL;
+                        if (is_word_o ? (funct7 != 7'b0000000 && funct7 != 7'b0100000)
+                                      : (instr_i[31:26] != 6'b000000 && instr_i[31:26] != 6'b010000))
+                            illegal_o = 1'b1;
+                    end
                     default: illegal_o = 1'b1;
                 endcase
             end
@@ -137,27 +146,29 @@ module ar_id_stage
                     is_muldiv_o = 1'b1;
                     unique case (funct3)
                         3'b000: alu_op_o = ALU_MUL;
-                        3'b001: alu_op_o = ALU_MULH;
-                        3'b010: alu_op_o = ALU_MULHSU;
-                        3'b011: alu_op_o = ALU_MULHU;
+                        3'b001: begin alu_op_o = ALU_MULH;   if (is_word_o) illegal_o = 1'b1; end
+                        3'b010: begin alu_op_o = ALU_MULHSU; if (is_word_o) illegal_o = 1'b1; end
+                        3'b011: begin alu_op_o = ALU_MULHU;  if (is_word_o) illegal_o = 1'b1; end
                         3'b100: alu_op_o = ALU_DIV;
                         3'b101: alu_op_o = ALU_DIVU;
                         3'b110: alu_op_o = ALU_REM;
                         3'b111: alu_op_o = ALU_REMU;
                         default: illegal_o = 1'b1;
                     endcase
-                end else begin
+                end else if (funct7 == 7'b0000000 || funct7 == 7'b0100000) begin
                     unique case (funct3)
                         3'b000: alu_op_o = funct7[5] ? ALU_SUB : ALU_ADD;
-                        3'b001: alu_op_o = ALU_SLL;
-                        3'b010: alu_op_o = ALU_SLT;
-                        3'b011: alu_op_o = ALU_SLTU;
-                        3'b100: alu_op_o = ALU_XOR;
+                        3'b001: begin alu_op_o = ALU_SLL; if (funct7[5]) illegal_o = 1'b1; end
+                        3'b010: begin alu_op_o = ALU_SLT; if (funct7[5]) illegal_o = 1'b1; end
+                        3'b011: begin alu_op_o = ALU_SLTU; if (funct7[5]) illegal_o = 1'b1; end
+                        3'b100: begin alu_op_o = ALU_XOR; if (funct7[5]) illegal_o = 1'b1; end
                         3'b101: alu_op_o = funct7[5] ? ALU_SRA : ALU_SRL;
-                        3'b110: alu_op_o = ALU_OR;
-                        3'b111: alu_op_o = ALU_AND;
+                        3'b110: begin alu_op_o = ALU_OR; if (funct7[5]) illegal_o = 1'b1; end
+                        3'b111: begin alu_op_o = ALU_AND; if (funct7[5]) illegal_o = 1'b1; end
                         default: illegal_o = 1'b1;
                     endcase
+                end else begin
+                    illegal_o = 1'b1;
                 end
             end
             OPC_MISC_MEM: begin

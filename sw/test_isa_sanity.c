@@ -73,14 +73,30 @@ int main(uint64_t hartid) {
         fail++;
     }
 
-    // 4. Signed div-by-zero & overflow per RISC-V spec
+    // 4. Signed div-by-zero & overflow per RISC-V spec (64-bit & 32-bit *W)
     int64_t a = -123, b = 0, q = 0, r = 0;
     __asm__ volatile ("div %0, %1, %2" : "=r"(q) : "r"(a), "r"(b));
     __asm__ volatile ("rem %0, %1, %2" : "=r"(r) : "r"(a), "r"(b));
-    if (q == -1 && r == -123) {
-        puts_uart("TEST div/rem by zero: PASS\n");
+    int64_t min64 = (int64_t)0x8000000000000000ULL, neg1 = -1, qo64 = 0, ro64 = 0;
+    __asm__ volatile ("div %0, %1, %2" : "=r"(qo64) : "r"(min64), "r"(neg1));
+    __asm__ volatile ("rem %0, %1, %2" : "=r"(ro64) : "r"(min64), "r"(neg1));
+    int32_t min32 = (int32_t)0x80000000U, neg1_32 = -1, qo32 = 0, ro32 = 0;
+    __asm__ volatile ("divw %0, %1, %2" : "=r"(qo32) : "r"(min32), "r"(neg1_32));
+    __asm__ volatile ("remw %0, %1, %2" : "=r"(ro32) : "r"(min32), "r"(neg1_32));
+    if (q == -1 && r == -123 && qo64 == min64 && ro64 == 0 && qo32 == min32 && ro32 == 0) {
+        puts_uart("TEST div/rem zero & overflow (64/32): PASS\n");
     } else {
-        puts_uart("TEST div/rem by zero: FAIL\n");
+        puts_uart("TEST div/rem zero & overflow (64/32): FAIL\n");
+        fail++;
+    }
+
+    // 5. Invalid funct7 on OP (0x04000033 -> funct7=0x02, funct3=0) MUST trap mcause=2
+    g_trap_count = 0;
+    __asm__ volatile (".word 0x04000033");
+    if (g_trap_count == 1 && g_last_cause == 2) {
+        puts_uart("TEST illegal funct7 trap: PASS\n");
+    } else {
+        puts_uart("TEST illegal funct7 trap: FAIL\n");
         fail++;
     }
 
