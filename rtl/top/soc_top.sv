@@ -308,19 +308,29 @@ module soc_top
         endcase
     end
 
-    // DMA Copy / Zero Offload MMIO (0x2000_0200):
+    // DMA Copy / Zero Offload MMIO (0x2000_0200) with hardware DRAM-only firewall:
     //   +0x00 (W): src_addr
     //   +0x08 (W): dst_addr
     //   +0x10 (W): len_bytes
     //   +0x18 (W): cmd (bit0 = start, bit1 = zero_fill)
-    //   +0x20 (R): status (bit0 = busy, bit1 = done_latched)
+    //   +0x20 (R): status (bit0 = busy, bit1 = done_latched, bit2 = err_latched)
     logic [PADDR_W-1:0] dma_src_q, dma_dst_q;
     logic [31:0]        dma_len_q;
-    logic               dma_cmd_valid, dma_cmd_ready, dma_zero_q, dma_done, dma_done_q;
+    logic               dma_cmd_req, dma_cmd_valid, dma_cmd_ready, dma_zero_q, dma_done, dma_done_q, dma_err_q;
+    logic               dma_range_ok, dma_src_ok, dma_dst_ok;
     logic [63:0]        dma_rdata;
 
-    assign dma_cmd_valid = bus_req && sel_dma && bus_we && (bus_addr[7:0] == 8'h18) && bus_wdata[0];
-    assign dma_rdata     = {62'b0, dma_done_q, !dma_cmd_ready};
+    localparam logic [PADDR_W-1:0] DRAM_END = ADDR_DRAM_BASE + 40'h00_0010_0000; // 1 MB sim DRAM
+
+    assign dma_cmd_req  = bus_req && sel_dma && bus_we && (bus_addr[7:0] == 8'h18) && bus_wdata[0];
+    assign dma_dst_ok   = (dma_dst_q >= ADDR_DRAM_BASE) && (dma_dst_q < DRAM_END) &&
+                          (PADDR_W'(dma_len_q) <= (DRAM_END - dma_dst_q));
+    assign dma_src_ok   = bus_wdata[1] ||
+                          ((dma_src_q >= ADDR_DRAM_BASE) && (dma_src_q < DRAM_END) &&
+                           (PADDR_W'(dma_len_q) <= (DRAM_END - dma_src_q)));
+    assign dma_range_ok = dma_src_ok && dma_dst_ok;
+    assign dma_cmd_valid = dma_cmd_req && dma_range_ok;
+    assign dma_rdata    = {61'b0, dma_err_q, dma_done_q, !dma_cmd_ready};
 
     always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
@@ -329,9 +339,14 @@ module soc_top
             dma_len_q  <= '0;
             dma_zero_q <= 1'b0;
             dma_done_q <= 1'b0;
+            dma_err_q  <= 1'b0;
         end else begin
-            if (dma_done)          dma_done_q <= 1'b1;
-            else if (dma_cmd_valid) dma_done_q <= 1'b0;
+            if (dma_done) begin
+                dma_done_q <= 1'b1;
+            end else if (dma_cmd_req) begin
+                dma_done_q <= !dma_range_ok;
+                dma_err_q  <= !dma_range_ok;
+            end
 
             if (bus_req && sel_dma && bus_we) begin
                 unique case (bus_addr[7:0])

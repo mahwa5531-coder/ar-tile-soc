@@ -72,5 +72,14 @@ int main(uint64_t hartid) {
     for (int i = 9; i < 16; i++) if (db[i] != 0xEE)                part_ok = 0;
     puts_uart(part_ok ? "DMA PARTIAL 9B (no clobber) | PASS\n" : "DMA PARTIAL 9B | FAIL\n");
 
-    return (cp_ok && zr_ok && part_ok) ? 0 : 1;
+    // 4. Security firewall test: DMA-to-MMIO (0x2000_0000) MUST be rejected with err bit (bit2)!
+    *DMA_SRC = (uint64_t)g_src;
+    *DMA_DST = 0x20000000ULL;
+    *DMA_LEN = 16ULL;
+    *DMA_CMD = 1ULL;
+    uint64_t st = *DMA_STAT;
+    int fw_ok = ((st & 4ULL) != 0ULL) && ((st & 2ULL) != 0ULL);
+    puts_uart(fw_ok ? "DMA FIREWALL (block MMIO)   | PASS\n" : "DMA FIREWALL | FAIL\n");
+
+    return (cp_ok && zr_ok && part_ok && fw_ok) ? 0 : 1;
 }
