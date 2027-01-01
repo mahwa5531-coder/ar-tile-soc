@@ -27,7 +27,7 @@ SIM_SRCS  := $(PKG_SRCS) \
 
 SIM_BIN   := $(BUILD_DIR)/obj_dir/Vsoc_top
 
-.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk sim-dma sim-stress sim-cpu clean
+.PHONY: help tools lint synth formal build-sim sim sim-crc sim-isa sim-bulk sim-dma sim-stress sim-cpu sim-matrix clean
 
 help:
 	@echo "AR-Tile v1.0 targets:"
@@ -42,6 +42,7 @@ help:
 	@echo "  make sim-dma    - Build & run bench_dma.c (HW DMA copy/zero 1KB)"
 	@echo "  make sim-stress - Build & run test_stress.c (4-hart contention)"
 	@echo "  make sim-cpu    - Build & run bench_cpu.c (mcycle/minstret CPI & IPC)"
+	@echo "  make sim-matrix - Build & run test_matrix.c (7-category matrix)"
 	@echo "  make clean    - Remove build artifacts"
 
 tools:
@@ -102,6 +103,11 @@ sim-cpu: build-sim
 	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/bench_cpu.c -o $(BUILD_DIR)/bench_cpu.elf
 	$(OBJCOPY) -O binary $(BUILD_DIR)/bench_cpu.elf $(BUILD_DIR)/bench_cpu.bin
 	$(SIM_BIN) $(BUILD_DIR)/bench_cpu.bin
+
+sim-matrix: build-sim
+	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/test_matrix.c -o $(BUILD_DIR)/test_matrix.elf
+	$(OBJCOPY) -O binary $(BUILD_DIR)/test_matrix.elf $(BUILD_DIR)/test_matrix.bin
+	$(SIM_BIN) $(BUILD_DIR)/test_matrix.bin
 
 clean:
 	rm -rf obj_dir build synth/work $(BUILD_DIR) *.vcd *.fst
