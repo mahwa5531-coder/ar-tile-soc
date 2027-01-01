@@ -29,7 +29,7 @@ tools:
 	@$(RV_GCC) --version | head -n 1
 
 lint:
-	$(VERILATOR) --lint-only -Wall -sv -Wno-UNUSEDPARAM $(RTL_SRCS)
+	$(VERILATOR) --lint-only -Wall -sv -Wno-UNUSEDPARAM -Wno-MULTITOP $(RTL_SRCS)
 
 clean:
 	rm -rf obj_dir build synth/work *.vcd *.fst

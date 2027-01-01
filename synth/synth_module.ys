@@ -1,0 +1,10 @@
+# AR-Tile v1.0 — Headless Yosys Generic Gate Synthesis & Stat Script
+# Synthesizes ar_crc32c down to standard logic gates and reports cell/FF count.
+
+read_verilog -sv rtl/accel/ar_crc32c.sv
+hierarchy -check -top ar_crc32c
+proc; opt; fsm; opt; memory; opt
+techmap; opt
+abc -g AND,OR,XOR,NAND,NOR,MUX
+clean
+stat
