@@ -107,6 +107,40 @@ int main(uint64_t hartid) {
         fail++;
     }
 
+    // 6. Hardware PMP cross-tenant isolation proof (NAPOT 64-byte locked, no R/W/X)
+    static volatile uint64_t secret[8] __attribute__((aligned(64)));
+    secret[0] = 0xDEADBEEFCAFEBABEULL;
+    uint64_t pmp_base = (uint64_t)&secret[0];
+    // NAPOT 64B encoding: (base >> 2) | 0x7 (trailing 3 ones -> 2^(3+3)=64 bytes)
+    uint64_t pmpaddr_val = (pmp_base >> 2) | 0x7ULL;
+    uint64_t pmpcfg_val  = 0x98ULL; // L=1, A=11 (NAPOT), X=0, W=0, R=0
+    __asm__ volatile ("csrw pmpaddr0, %0" :: "r"(pmpaddr_val));
+    __asm__ volatile ("csrw pmpcfg0,  %0" :: "r"(pmpcfg_val));
+
+    // Attempt store into locked tenant memory -> MUST trap mcause=7
+    g_trap_count = 0;
+    __asm__ volatile ("sd %0, 0(%1)" :: "r"(0x1111222233334444ULL), "r"(pmp_base));
+    int st_ok = (g_trap_count == 1 && g_last_cause == 7 && g_last_tval == pmp_base);
+
+    // Attempt load from locked tenant memory -> MUST trap mcause=5
+    g_trap_count = 0;
+    uint64_t leaked = 0;
+    __asm__ volatile ("ld %0, 0(%1)" : "=r"(leaked) : "r"(pmp_base));
+    int ld_ok = (g_trap_count == 1 && g_last_cause == 5 && g_last_tval == pmp_base);
+
+    // Verify Lock bit prevented overwriting pmpcfg0
+    uint64_t cfg_after = 0;
+    __asm__ volatile ("csrw pmpcfg0, %0" :: "r"(0x0ULL));
+    __asm__ volatile ("csrr %0, pmpcfg0" : "=r"(cfg_after));
+    int lock_ok = ((cfg_after & 0xFFULL) == 0x98ULL);
+
+    if (st_ok && ld_ok && lock_ok) {
+        puts_uart("TEST PMP locked isolation (R/W/L): PASS\n");
+    } else {
+        puts_uart("TEST PMP locked isolation (R/W/L): FAIL\n");
+        fail++;
+    }
+
     puts_uart(fail == 0 ? "ISA SANITY: ALL PASS\n" : "ISA SANITY: FAIL\n");
     return fail;
 }

@@ -65,11 +65,9 @@ module ar_core_tile
     logic            pmp_allow;
     logic            instr_ret;
 
-    // Unused-signal-clean tie-off for Wave 3 bring-up (full PMP regs wired in Gate 3)
-    logic [PMP_REGIONS-1:0][7:0]       pmpcfg_tie;
-    logic [PMP_REGIONS-1:0][PADDR_W-3:0] pmpaddr_tie;
-    assign pmpcfg_tie  = '0;
-    assign pmpaddr_tie = '0;
+    // Live programmable PMP config/addr wires driven by ar_csr
+    logic [PMP_REGIONS-1:0][7:0]       pmpcfg_live;
+    logic [PMP_REGIONS-1:0][PADDR_W-3:0] pmpaddr_live;
 
     ar_id_stage u_id (
         .instr_i        (instr_q),
@@ -172,6 +170,10 @@ module ar_core_tile
                 take_trap  = 1'b1;
                 trap_cause = mem_we ? 64'd6 : 64'd4; // Store/Load address misaligned
                 trap_val   = eff_addr;
+            end else if ((mem_re || mem_we) && !pmp_allow) begin
+                take_trap  = 1'b1;
+                trap_cause = mem_we ? 64'd7 : 64'd5; // Store/Load access fault (PMP violation)
+                trap_val   = eff_addr;
             end
         end
     end
@@ -206,7 +208,9 @@ module ar_core_tile
         .mret_i       ((state_q == ST_EXEC) && is_mret),
         .mtvec_o      (mtvec),
         .mepc_o       (mepc),
-        .priv_o       (priv)
+        .priv_o       (priv),
+        .pmpcfg_o     (pmpcfg_live),
+        .pmpaddr_o    (pmpaddr_live)
     );
 
     ar_pmp u_pmp (
@@ -215,8 +219,8 @@ module ar_core_tile
         .is_read_i  (mem_re),
         .is_write_i (mem_we),
         .is_exec_i  (1'b0),
-        .pmpcfg_i   (pmpcfg_tie),
-        .pmpaddr_i  (pmpaddr_tie),
+        .pmpcfg_i   (pmpcfg_live),
+        .pmpaddr_i  (pmpaddr_live),
         .allow_o    (pmp_allow)
     );
 

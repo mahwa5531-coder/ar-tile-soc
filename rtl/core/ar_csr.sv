@@ -20,15 +20,22 @@ module ar_csr
     input  logic [XLEN-1:0] trap_cause_i,
     input  logic [XLEN-1:0] trap_val_i,
     input  logic            mret_i,
-    output logic [XLEN-1:0] mtvec_o,
-    output logic [XLEN-1:0] mepc_o,
-    output priv_mode_e      priv_o
+    output logic [XLEN-1:0]               mtvec_o,
+    output logic [XLEN-1:0]               mepc_o,
+    output priv_mode_e                    priv_o,
+    output logic [PMP_REGIONS-1:0][7:0]   pmpcfg_o,
+    output logic [PMP_REGIONS-1:0][PADDR_W-3:0] pmpaddr_o
 );
 
     logic [XLEN-1:0] mstatus_q, mie_q, mtvec_q, mscratch_q;
     logic [XLEN-1:0] mepc_q, mcause_q, mtval_q, mip_q, satp_q;
     logic [XLEN-1:0] mcycle_q, minstret_q;
+    logic [PMP_REGIONS-1:0][7:0]        pmpcfg_q;
+    logic [PMP_REGIONS-1:0][PADDR_W-3:0] pmpaddr_q;
     priv_mode_e      priv_q;
+
+    assign pmpcfg_o  = pmpcfg_q;
+    assign pmpaddr_o = pmpaddr_q;
 
     // Advertise ONLY implemented extensions: RV64IM (I=bit 8, M=bit 12, MXL=2 at [63:62])
     localparam logic [XLEN-1:0] MISA_VAL =
@@ -56,7 +63,15 @@ module ar_csr
             CSR_MARCHID:   csr_rdata_o = 64'h0000_0000_000A_5710;
             CSR_MIMPID:    csr_rdata_o = 64'h0000_0000_0001_0000;
             CSR_MHARTID:   csr_rdata_o = HART_ID;
-            default:       csr_rdata_o = '0;
+            CSR_PMPCFG0:   csr_rdata_o = pmpcfg_q[7:0];
+            CSR_PMPCFG2:   csr_rdata_o = pmpcfg_q[15:8];
+            default: begin
+                if (csr_addr_i >= CSR_PMPADDR0 && csr_addr_i < (CSR_PMPADDR0 + 12'd16)) begin
+                    csr_rdata_o = {{(XLEN-(PADDR_W-2)){1'b0}}, pmpaddr_q[csr_addr_i[3:0]]};
+                end else begin
+                    csr_rdata_o = '0;
+                end
+            end
         endcase
     end
 
@@ -83,6 +98,8 @@ module ar_csr
             satp_q     <= '0;
             mcycle_q   <= '0;
             minstret_q <= '0;
+            pmpcfg_q   <= '0;
+            pmpaddr_q  <= '0;
             priv_q     <= PRIV_M;
         end else begin
             mcycle_q <= mcycle_q + 64'd1;
@@ -114,7 +131,23 @@ module ar_csr
                     CSR_SATP:     satp_q     <= next_val;
                     CSR_MCYCLE:   mcycle_q   <= next_val;
                     CSR_MINSTRET: minstret_q <= next_val;
-                    default: ;
+                    CSR_PMPCFG0: begin
+                        for (int i = 0; i < 8; i++) begin
+                            if (!pmpcfg_q[i][7]) pmpcfg_q[i] <= next_val[i*8 +: 8];
+                        end
+                    end
+                    CSR_PMPCFG2: begin
+                        for (int i = 0; i < 8; i++) begin
+                            if (!pmpcfg_q[i+8][7]) pmpcfg_q[i+8] <= next_val[i*8 +: 8];
+                        end
+                    end
+                    default: begin
+                        if (csr_addr_i >= CSR_PMPADDR0 && csr_addr_i < (CSR_PMPADDR0 + 12'd16)) begin
+                            if (!pmpcfg_q[csr_addr_i[3:0]][7]) begin
+                                pmpaddr_q[csr_addr_i[3:0]] <= next_val[PADDR_W-3:0];
+                            end
+                        end
+                    end
                 endcase
             end
         end
