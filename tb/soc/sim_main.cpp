@@ -17,9 +17,10 @@ static constexpr size_t   RAM_SIZE = 1024 * 1024; // 1 MB simulated DRAM
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "Usage: %s <firmware.bin>\n", argv[0]);
+        std::fprintf(stderr, "Usage: %s <firmware.bin> [dram_latency_cycles]\n", argv[0]);
         return 1;
     }
+    const uint64_t dram_latency = (argc >= 3) ? static_cast<uint64_t>(std::strtoull(argv[2], nullptr, 10)) : 0;
 
     Verilated::commandArgs(argc, argv);
     std::vector<uint8_t> ram(RAM_SIZE, 0);
@@ -30,9 +31,10 @@ int main(int argc, char **argv) {
         return 1;
     }
     bin.read(reinterpret_cast<char *>(ram.data()), static_cast<std::streamsize>(ram.size()));
-    std::printf("[SIM] Loaded %zu bytes at 0x%08llx (%d cores)\n",
+    std::printf("[SIM] Loaded %zu bytes at 0x%08llx (%d cores, dram_latency=%llu)\n",
                 static_cast<size_t>(bin.gcount()),
-                static_cast<unsigned long long>(RAM_BASE), N_CORES);
+                static_cast<unsigned long long>(RAM_BASE), N_CORES,
+                static_cast<unsigned long long>(dram_latency));
 
     Vsoc_top top;
     top.clk_i = 0;
@@ -40,6 +42,10 @@ int main(int argc, char **argv) {
     top.if_valid_i = 0;
     top.dram_valid_i = 0;
     top.dram_rdata_i = 0;
+
+    uint64_t dram_wait = 0;
+    uint64_t last_dram_addr = ~0ULL;
+    bool     dram_inflight = false;
 
     auto tick = [&]() {
         // Drive all N parallel instruction fetch ports
@@ -58,20 +64,38 @@ int main(int argc, char **argv) {
         }
         top.if_valid_i = if_v;
 
-        // Drive shared arbitrated DRAM response
+        // Shared arbitrated DRAM response with optional multi-cycle latency (stresses ar_arb lock)
         top.dram_valid_i = 0;
+        bool dram_fire = false;
         if (top.dram_req_o) {
             uint64_t addr = top.dram_addr_o;
             if (addr >= RAM_BASE && (addr - RAM_BASE + 8) <= RAM_SIZE) {
-                uint64_t rdata = 0;
-                std::memcpy(&rdata, &ram[addr - RAM_BASE], 8);
-                top.dram_rdata_i = rdata;
-                top.dram_valid_i = 1;
+                if (!dram_inflight) {
+                    dram_inflight  = true;
+                    dram_wait      = dram_latency;
+                    last_dram_addr = addr;
+                } else if (addr != last_dram_addr) {
+                    std::fprintf(stderr, "[SIM] FATAL: arbiter changed addr mid-transaction (0x%llx -> 0x%llx)\n",
+                                 static_cast<unsigned long long>(last_dram_addr),
+                                 static_cast<unsigned long long>(addr));
+                    std::exit(3);
+                }
+                if (dram_wait == 0) {
+                    uint64_t rdata = 0;
+                    std::memcpy(&rdata, &ram[addr - RAM_BASE], 8);
+                    top.dram_rdata_i = rdata;
+                    top.dram_valid_i = 1;
+                    dram_fire = true;
+                } else {
+                    dram_wait--;
+                }
             }
+        } else {
+            dram_inflight = false;
         }
 
         // Sample write intent BEFORE rising edge transitions arbiter/core state
-        bool     do_wr  = top.dram_req_o && top.dram_we_o;
+        bool     do_wr  = top.dram_req_o && top.dram_we_o && dram_fire;
         uint64_t wr_adr = top.dram_addr_o;
         uint64_t wr_dat = top.dram_wdata_o;
         uint8_t  wr_str = top.dram_wstrb_o;
@@ -79,6 +103,8 @@ int main(int argc, char **argv) {
         // Rising edge
         top.clk_i = 1;
         top.eval();
+
+        if (dram_fire) dram_inflight = false;
 
         if (do_wr && wr_adr >= RAM_BASE && (wr_adr - RAM_BASE + 8) <= RAM_SIZE) {
             size_t off = wr_adr - RAM_BASE;

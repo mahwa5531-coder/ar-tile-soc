@@ -33,7 +33,7 @@ module soc_top
 );
 
     // Per-core instruction fetch wires (core <-> private ar_icache <-> external DRAM)
-    logic [N_CORES-1:0]              c_if_req, c_if_valid;
+    logic [N_CORES-1:0]              c_if_req, c_if_valid, c_ic_flush;
     logic [PADDR_W-1:0]              c_if_addr  [N_CORES];
     logic [ILEN-1:0]                 c_if_rdata [N_CORES];
     logic [31:0]                     ic_hits    [N_CORES];
@@ -87,9 +87,10 @@ module soc_top
                 .dmem_wdata_o (c_wdata[h]),
                 .dmem_wstrb_o (c_wstrb[h]),
                 .dmem_rdata_i (bus_rdata),
-                .dmem_valid_i (c_valid[h]),
-                .halted_o     (halted_o[h]),
-                .pc_o         (pc_o[h])
+                .dmem_valid_i   (c_valid[h]),
+                .icache_flush_o (c_ic_flush[h]),
+                .halted_o       (halted_o[h]),
+                .pc_o           (pc_o[h])
             );
 
             ar_icache #(
@@ -99,7 +100,7 @@ module soc_top
             ) u_icache (
                 .clk_i       (clk_i),
                 .rst_ni      (rst_ni),
-                .flush_i     (1'b0),
+                .flush_i     (c_ic_flush[h]),
                 .cpu_req_i   (c_if_req[h]),
                 .cpu_addr_i  (c_if_addr[h]),
                 .cpu_rdata_o (c_if_rdata[h]),

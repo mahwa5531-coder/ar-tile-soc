@@ -27,6 +27,7 @@ module ar_core_tile
     input  logic [XLEN-1:0]    dmem_rdata_i,
     input  logic               dmem_valid_i,
     // Status
+    output logic               icache_flush_o,
     output logic               halted_o,
     output logic [XLEN-1:0]    pc_o
 );
@@ -47,7 +48,7 @@ module ar_core_tile
     mem_size_e       mem_size;
     logic            mem_unsigned, is_word, use_imm, reg_we, mem_re, mem_we;
     logic            is_branch, is_jal, is_jalr, is_auipc, is_lui;
-    logic            is_muldiv, is_csr, is_ecall, is_ebreak, is_mret, illegal;
+    logic            is_muldiv, is_csr, is_ecall, is_ebreak, is_mret, is_fencei, illegal;
 
     // Regfile
     logic [XLEN-1:0] rs1_val, rs2_val, wb_data;
@@ -94,6 +95,7 @@ module ar_core_tile
         .is_ecall_o     (is_ecall),
         .is_ebreak_o    (is_ebreak),
         .is_mret_o      (is_mret),
+        .is_fencei_o    (is_fencei),
         .illegal_o      (illegal)
     );
 
@@ -228,8 +230,9 @@ module ar_core_tile
     // Bus outputs — overlap IF of PC+4 during non-redirecting ST_EXEC (2-stage pipeline)
     logic seq_exec_ok;
     assign seq_exec_ok  = (state_q == ST_EXEC) && !is_muldiv && !mem_re && !mem_we &&
-                          !is_ecall && !is_ebreak && !take_trap && !is_mret &&
+                          !is_ecall && !is_ebreak && !take_trap && !is_mret && !is_fencei &&
                           !is_jal && !is_jalr && !(is_branch && br_taken);
+    assign icache_flush_o = (state_q == ST_EXEC) && is_fencei;
     assign if_req_o     = (state_q == ST_FETCH) || seq_exec_ok;
     assign if_addr_o    = seq_exec_ok ? (pc_q[PADDR_W-1:0] + PADDR_W'(4)) : pc_q[PADDR_W-1:0];
     assign dmem_req_o   = (state_q == ST_MEM) && pmp_allow;

@@ -29,6 +29,7 @@ module ar_id_stage
     output logic             is_ecall_o,
     output logic             is_ebreak_o,
     output logic             is_mret_o,
+    output logic             is_fencei_o,
     output logic             illegal_o
 );
 
@@ -63,6 +64,7 @@ module ar_id_stage
         is_ecall_o     = 1'b0;
         is_ebreak_o    = 1'b0;
         is_mret_o      = 1'b0;
+        is_fencei_o    = 1'b0;
         illegal_o      = 1'b0;
 
         unique case (opcode)
@@ -175,7 +177,8 @@ module ar_id_stage
                 end
             end
             OPC_MISC_MEM: begin
-                // FENCE / FENCE.I treated as ordering NOP in single-issue in-order tile
+                if (funct3 == 3'b001) is_fencei_o = 1'b1; // FENCE.I -> flush L1 I-Cache
+                else if (funct3 != 3'b000) illegal_o = 1'b1;
             end
             OPC_SYSTEM: begin
                 if (funct3 != 3'b000) begin
