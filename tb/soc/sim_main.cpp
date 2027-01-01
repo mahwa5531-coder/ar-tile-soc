@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
 
     const uint8_t all_halted = static_cast<uint8_t>((1u << N_CORES) - 1u);
     uint64_t cycles = 0;
-    const uint64_t max_cycles = 500000;
+    const uint64_t max_cycles = 5000000;
     while (top.halted_o != all_halted && cycles < max_cycles) {
         tick();
         cycles++;

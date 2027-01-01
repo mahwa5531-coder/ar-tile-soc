@@ -27,7 +27,7 @@ SIM_SRCS  := $(PKG_SRCS) \
 
 SIM_BIN   := $(BUILD_DIR)/obj_dir/Vsoc_top
 
-.PHONY: help tools lint synth build-sim sim sim-crc sim-isa clean
+.PHONY: help tools lint synth build-sim sim sim-crc sim-isa sim-bulk clean
 
 help:
 	@echo "AR-Tile v1.0 targets:"
@@ -37,6 +37,7 @@ help:
 	@echo "  make sim      - Build & run 4-core bench_multicore.c"
 	@echo "  make sim-crc  - Build & run gated hart-0 bench_crc.c (HW vs SW CRC32C)"
 	@echo "  make sim-isa  - Build & run test_isa_sanity.c (misa + misaligned traps)"
+	@echo "  make sim-bulk - Build & run bench_bulk.c (64B/1KB/4KB CRC32C + SHA-256)"
 	@echo "  make clean    - Remove build artifacts"
 
 tools:
@@ -72,6 +73,11 @@ sim-isa: build-sim
 	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/test_isa_sanity.c -o $(BUILD_DIR)/isa_sanity.elf
 	$(OBJCOPY) -O binary $(BUILD_DIR)/isa_sanity.elf $(BUILD_DIR)/isa_sanity.bin
 	$(SIM_BIN) $(BUILD_DIR)/isa_sanity.bin
+
+sim-bulk: build-sim
+	$(RV_GCC) $(RV_FLAGS) sw/boot.S sw/bench_bulk.c -o $(BUILD_DIR)/bench_bulk.elf
+	$(OBJCOPY) -O binary $(BUILD_DIR)/bench_bulk.elf $(BUILD_DIR)/bench_bulk.bin
+	$(SIM_BIN) $(BUILD_DIR)/bench_bulk.bin
 
 clean:
 	rm -rf obj_dir build synth/work $(BUILD_DIR) *.vcd *.fst

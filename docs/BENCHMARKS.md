@@ -36,6 +36,14 @@ All numbers below were measured directly on WSL Ubuntu using:
 | Software (`RV64IM`) | `0xE3069283` | `1,122` | `1.0×` |
 | Hardware (`ar_crc32c` MMIO) | `0xE3069283` | `109` | **`10×` faster** |
 
+### Bulk Throughput Proof (`make sim-bulk` — `sw/bench_bulk.c`)
+| Workload | Software Cycles | HW1 Cycles | HW8 Cycles | Measured Speedup | Match |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`CRC32C` `64 B`** | `7,889` | `658` | **`184`** | **`42×` faster** | OK |
+| **`CRC32C` `1,024 B`** | `125,969` | `10,258` | **`2,584`** | **`48×` faster** | OK |
+| **`CRC32C` `4,096 B`** | `503,825` | `40,978` | **`10,264`** (`2.5 cyc/B`) | **`49×` faster** | OK |
+| **`SHA-256` `256 B` (4 blocks)** | `41,655` | — | **`2,351`** | **`17×` faster** | OK |
+
 ### 4-Core Parallel Boot & Shared-Bus Proof (`sw/bench_multicore.c`)
 | Metric | Result |
 | :--- | :--- |
