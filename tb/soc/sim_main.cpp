@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// AR-Tile v1.0 — Headless Verilator C++ SoC Simulator
+// AR-Tile v1.0 — Headless Verilator C++ Multi-Core SoC Simulator (N_CORES = 4)
 
 #include <cstdint>
 #include <cstdio>
@@ -11,6 +11,7 @@
 #include "Vsoc_top.h"
 #include "verilated.h"
 
+static constexpr int      N_CORES  = 4;
 static constexpr uint64_t RAM_BASE = 0x80000000ULL;
 static constexpr size_t   RAM_SIZE = 1024 * 1024; // 1 MB simulated DRAM
 
@@ -29,43 +30,47 @@ int main(int argc, char **argv) {
         return 1;
     }
     bin.read(reinterpret_cast<char *>(ram.data()), static_cast<std::streamsize>(ram.size()));
-    const size_t loaded = static_cast<size_t>(bin.gcount());
-    std::printf("[SIM] Loaded %zu bytes at 0x%08llx\n", loaded, static_cast<unsigned long long>(RAM_BASE));
+    std::printf("[SIM] Loaded %zu bytes at 0x%08llx (%d cores)\n",
+                static_cast<size_t>(bin.gcount()),
+                static_cast<unsigned long long>(RAM_BASE), N_CORES);
 
     Vsoc_top top;
     top.clk_i = 0;
     top.rst_ni = 0;
     top.if_valid_i = 0;
-    top.if_rdata_i = 0;
     top.dram_valid_i = 0;
     top.dram_rdata_i = 0;
 
     auto tick = [&]() {
-        // Drive combinational fetch & DRAM responses
-        top.if_valid_i = 0;
-        if (top.if_req_o) {
-            uint64_t addr = top.if_addr_o;
-            if (addr >= RAM_BASE && (addr - RAM_BASE + 4) <= RAM_SIZE) {
-                uint32_t insn = 0;
-                std::memcpy(&insn, &ram[addr - RAM_BASE], 4);
-                top.if_rdata_i = insn;
-                top.if_valid_i = 1;
+        // Drive all N parallel instruction fetch ports
+        uint8_t if_v = 0;
+        for (int h = 0; h < N_CORES; h++) {
+            top.if_rdata_i[h] = 0;
+            if ((top.if_req_o >> h) & 1u) {
+                uint64_t addr = top.if_addr_o[h];
+                if (addr >= RAM_BASE && (addr - RAM_BASE + 4) <= RAM_SIZE) {
+                    uint32_t insn = 0;
+                    std::memcpy(&insn, &ram[addr - RAM_BASE], 4);
+                    top.if_rdata_i[h] = insn;
+                    if_v |= static_cast<uint8_t>(1u << h);
+                }
             }
         }
+        top.if_valid_i = if_v;
 
+        // Drive shared arbitrated DRAM response
         top.dram_valid_i = 0;
         if (top.dram_req_o) {
             uint64_t addr = top.dram_addr_o;
             if (addr >= RAM_BASE && (addr - RAM_BASE + 8) <= RAM_SIZE) {
-                size_t off = addr - RAM_BASE;
                 uint64_t rdata = 0;
-                std::memcpy(&rdata, &ram[off], 8);
+                std::memcpy(&rdata, &ram[addr - RAM_BASE], 8);
                 top.dram_rdata_i = rdata;
                 top.dram_valid_i = 1;
             }
         }
 
-        // Sample DRAM write intent BEFORE rising edge transitions core state
+        // Sample write intent BEFORE rising edge transitions arbiter/core state
         bool     do_wr  = top.dram_req_o && top.dram_we_o;
         uint64_t wr_adr = top.dram_addr_o;
         uint64_t wr_dat = top.dram_wdata_o;
@@ -75,19 +80,15 @@ int main(int argc, char **argv) {
         top.clk_i = 1;
         top.eval();
 
-        // Commit DRAM writes sampled on the rising edge
-        if (do_wr) {
-            if (wr_adr >= RAM_BASE && (wr_adr - RAM_BASE + 8) <= RAM_SIZE) {
-                size_t off = wr_adr - RAM_BASE;
-                for (int b = 0; b < 8; b++) {
-                    if (wr_str & (1u << b)) {
-                        ram[off + b] = static_cast<uint8_t>((wr_dat >> (b * 8)) & 0xFF);
-                    }
+        if (do_wr && wr_adr >= RAM_BASE && (wr_adr - RAM_BASE + 8) <= RAM_SIZE) {
+            size_t off = wr_adr - RAM_BASE;
+            for (int b = 0; b < 8; b++) {
+                if (wr_str & (1u << b)) {
+                    ram[off + b] = static_cast<uint8_t>((wr_dat >> (b * 8)) & 0xFF);
                 }
             }
         }
 
-        // Live UART output capture
         if (top.uart_tx_valid_o) {
             std::putchar(static_cast<char>(top.uart_tx_byte_o));
             std::fflush(stdout);
@@ -101,16 +102,16 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 4; i++) tick();
     top.rst_ni = 1;
 
+    const uint8_t all_halted = static_cast<uint8_t>((1u << N_CORES) - 1u);
     uint64_t cycles = 0;
     const uint64_t max_cycles = 500000;
-    while (!top.halted_o && cycles < max_cycles) {
+    while (top.halted_o != all_halted && cycles < max_cycles) {
         tick();
         cycles++;
     }
 
-    std::printf("[SIM] Stopped after %llu cycles | halted=%d | pc=0x%016llx\n",
+    std::printf("[SIM] Stopped after %llu cycles | halted_mask=0x%x\n",
                 static_cast<unsigned long long>(cycles),
-                static_cast<int>(top.halted_o),
-                static_cast<unsigned long long>(top.pc_o));
-    return top.halted_o ? 0 : 2;
+                static_cast<unsigned>(top.halted_o));
+    return (top.halted_o == all_halted) ? 0 : 2;
 }
